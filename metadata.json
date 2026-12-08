@@ -1,0 +1,6 @@
+{
+  "name": "Everest Ops — Business Operations & SMS Automation",
+  "description": "Lightweight business operations and SMS automation system for customer visits, sales, employee reports, and branch-wise reporting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
