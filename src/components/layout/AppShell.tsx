@@ -27,6 +27,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       >
         <Topbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
+          <p className="mb-4 text-xs text-slate-500">Account authentication is connected to the server. Operational pages currently save data in this browser only.</p>
           {children}
         </main>
       </div>

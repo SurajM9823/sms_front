@@ -8,11 +8,11 @@ import {
   AlertCircle,
   Cake,
   ClipboardList,
-  Check,
   Settings,
   MessageSquareWarning,
   Shield,
 } from 'lucide-react';
+import {useAuth} from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
 import { NAV_ITEMS } from './Sidebar';
 import { getDaysUntilBirthday, toDateKey } from '../../utils/formatters';
@@ -33,9 +33,11 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu }) => {
     setSelectedBranchFilter,
     getBranchName,
     getHolidayStatus,
-    switchActiveUser,
   } = useApp();
 
+  const {user: authUser, signOut} = useAuth();
+  const [logoutError, setLogoutError] = useState('');
+  const [loggingOut, setLoggingOut] = useState(false);
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -459,6 +461,8 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu }) => {
         {/* User Profile Menu */}
         <div ref={profileRef} className="relative">
           <button
+            aria-label="Account menu"
+            aria-expanded={profileOpen}
             type="button"
             onClick={() => {
               setProfileOpen((v) => !v);
@@ -489,37 +493,14 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu }) => {
                 </p>
               </div>
 
-              <div className="px-3.5 pt-2 pb-1 text-[11px] font-medium text-slate-500">
-                Switch Portal Account (Branch &amp; Role Test)
-              </div>
-              <div className="max-h-56 overflow-y-auto">
-                {state.users
-                  .filter((u) => u.status === 'Active')
-                  .map((u) => {
-                    const selected = u.id === currentUser.id;
-                    return (
-                      <button
-                        key={u.id}
-                        type="button"
-                        onClick={() => {
-                          switchActiveUser(u.id);
-                          setProfileOpen(false);
-                        }}
-                        className="w-full px-3.5 py-1.5 text-left hover:bg-slate-50 flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-[12.5px] font-medium text-[#0F172A] truncate">
-                            {u.name}
-                          </p>
-                          <p className="text-[11px] text-slate-500 truncate">
-                            {u.role} · {getBranchName(u.branchId)}
-                          </p>
-                        </div>
-                        {selected && <Check className="w-3.5 h-3.5 text-[#1E3A8A] shrink-0" />}
-                      </button>
-                    );
-                  })}
-              </div>
+              <div className="px-3.5 py-2 text-xs text-slate-500">{authUser?.organization?.name} / {authUser?.branch?.name || 'Organization'}</div>
+              <button className="w-full px-3.5 py-2 text-left text-sm hover:bg-slate-50" onClick={() => {navigate('profile'); setProfileOpen(false);}}>My profile</button>
+              <button disabled={loggingOut} className="w-full px-3.5 py-2 text-left text-sm hover:bg-slate-50" onClick={async () => {
+                setLoggingOut(true); setLogoutError('');
+                try { await signOut(); } catch (e) {setLogoutError(e instanceof Error ? e.message : 'Logout failed.');}
+                finally {setLoggingOut(false);}
+              }}>{loggingOut ? 'Signing out...' : 'Sign out'}</button>
+              {logoutError && <p role="alert" className="px-3.5 text-xs text-red-700">{logoutError}</p>}
 
               <div className="border-t border-slate-100 mt-1 pt-1">
                 <button

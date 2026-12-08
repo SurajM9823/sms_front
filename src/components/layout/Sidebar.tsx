@@ -27,6 +27,7 @@ export const NAV_ITEMS: {
   { id: 'employees', label: 'Employees', icon: UserCheck },
   { id: 'branches', label: 'Branches', icon: Building2 },
   { id: 'reports', label: 'Reports', icon: FileBarChart2 },
+  { id: 'profile', label: 'My profile', icon: UserCheck },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -117,7 +118,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             )}
             {!collapsed && (
               <span className="text-[13.5px] font-semibold text-[#0F172A] truncate">
-                Everest Ops
+                {state.company.name}
               </span>
             )}
           </button>
@@ -164,7 +165,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {brandInitials}
                 </div>
                 <span className="text-[14px] font-semibold text-[#0F172A] truncate">
-                  Everest Ops
+                  {state.company.name}
                 </span>
               </div>
               <button

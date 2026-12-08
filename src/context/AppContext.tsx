@@ -25,6 +25,8 @@ import {
   ToastItem,
   UserRole,
 } from '../types';
+import {useAuth} from './AuthContext';
+import type {AuthUser} from '../api/auth';
 import { createSeedData } from '../data/seedData';
 import {
   formatDateShort,
@@ -36,7 +38,8 @@ import {
   validateNepalMobile,
 } from '../utils/formatters';
 
-const STORAGE_KEY = 'everest_ops_sms_state_v3';
+const STORAGE_KEY = 'sms_workspace_v1';
+const storageKey = (user: AuthUser) => `${STORAGE_KEY}:${user.organization?.id ?? 'none'}:${user.branch?.id ?? 'none'}:${user.id}`;
 
 interface NavigationIntent {
   section: NavSection;
@@ -147,9 +150,21 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-function loadInitialState(): AppDataState {
+function loadInitialState(user: AuthUser): AppDataState {
+  const seed = createSeedData();
+  const identity: SystemUser = {
+    id: String(user.id), name: `${user.first_name} ${user.last_name}`.trim() || user.username,
+    email: user.email, role: (user.role?.name || user.user_type) as UserRole,
+    branchId: user.branch ? String(user.branch.id) : 'all', status: 'Active',
+  };
+  const applyIdentity = (data: AppDataState): AppDataState => ({...data,
+    users: [identity], activeUserId: identity.id,
+    company: {...data.company, name: user.organization?.name || 'SMS Workspace'},
+    branches: user.branch ? [{id: String(user.branch.id), name: user.branch.name,
+      address: '', contactNumber: '', managerName: '', status: 'Active'}] : [],
+  });
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey(user));
     if (raw) {
       const parsed = JSON.parse(raw) as AppDataState;
       if (
@@ -160,17 +175,18 @@ function loadInitialState(): AppDataState {
         parsed.generalSettings &&
         Array.isArray(parsed.generalSettings.customHolidays)
       ) {
-        return parsed;
+        return applyIdentity(parsed);
       }
     }
   } catch {
     // Ignore storage read errors and fall back to seed data
   }
-  return createSeedData();
+  return applyIdentity({...seed, customers: [], visits: [], sales: [], employees: [], dailyReports: [], fieldReports: [], smsLogs: []});
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<AppDataState>(loadInitialState);
+  const {user} = useAuth();
+  const [state, setState] = useState<AppDataState>(() => loadInitialState(user!));
   const [navIntent, setNavIntent] = useState<NavigationIntent>({ section: 'dashboard' });
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [selectedBranchFilter, setSelectedBranchFilter] = useState<string>('all');
@@ -178,19 +194,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(storageKey(user!), JSON.stringify(state));
     } catch {
       // Ignore storage quota errors
     }
-  }, [state]);
+  }, [state, user]);
 
-  const currentUser = useMemo(() => {
-    return state.users.find((u) => u.id === state.activeUserId) ?? state.users[0];
-  }, [state.users, state.activeUserId]);
-
-  const currentPermissions = useMemo(() => {
-    return state.rolePermissions[currentUser.role] ?? state.rolePermissions.Employee;
-  }, [state.rolePermissions, currentUser.role]);
+  // The server session, not editable browser records, supplies the identity.
+  const currentUser = useMemo<SystemUser>(() => ({
+    id: String(user!.id), name: `${user!.first_name} ${user!.last_name}`.trim() || user!.username,
+    email: user!.email, role: (user!.role?.name || user!.user_type) as UserRole,
+    branchId: user!.branch ? String(user!.branch.id) : 'all', status: 'Active',
+  }), [user]);
+  // Temporary product policy: every authenticated role can open every page.
+  // Branch scope still follows the server-assigned branch.
+  const currentPermissions = useMemo<RolePermissions>(() => ({
+    viewAllBranches: !user?.branch, manageBranches: true, manageUsersAndSettings: true,
+    sendCampaignSms: true, configureSmsAutomation: true, deleteRecords: true,
+    viewAllEmployeeReports: true, exportReports: true,
+  }), [user?.branch]);
 
   // Only Organization Admin (viewAllBranches) can view all branches; others strictly isolated to assigned branch
   const effectiveBranchId = useMemo(() => {
@@ -381,21 +403,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     pushToast,
   ]);
 
-  const switchActiveUser = useCallback(
-    (userId: string) => {
-      const found = state.users.find((u) => u.id === userId);
-      if (!found) return;
-      setState((prev) => ({ ...prev, activeUserId: userId }));
-      setSelectedCustomerId(null);
-      if (found.role === 'Organization Admin' && found.branchId === 'all') {
-        setSelectedBranchFilter('all');
-      } else {
-        setSelectedBranchFilter(found.branchId);
-      }
-      pushToast(`Switched account to ${found.name} (${found.role})`, 'info');
-    },
-    [state.users, pushToast]
-  );
+  const switchActiveUser = useCallback((_userId: string) => {
+    pushToast('Sign out to use a different account.', 'info');
+  }, [pushToast]);
 
   // Customers
   const addCustomer = useCallback(
@@ -1324,12 +1334,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const resetDemoData = useCallback(() => {
-    const fresh = createSeedData();
+    try { localStorage.removeItem(storageKey(user!)); } catch { /* Storage can be unavailable. */ }
+    const fresh = loadInitialState(user!);
     setState(fresh);
     setSelectedBranchFilter('all');
     setSelectedCustomerId(null);
-    pushToast('Demo data restored to default', 'info');
-  }, [pushToast]);
+    pushToast('Local workspace cleared', 'info');
+  }, [pushToast, user]);
 
   const value: AppContextValue = {
     state,

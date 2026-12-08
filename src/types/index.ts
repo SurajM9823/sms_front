@@ -1,4 +1,5 @@
 export type NavSection =
+  | 'profile'
   | 'dashboard'
   | 'sms'
   | 'customers'

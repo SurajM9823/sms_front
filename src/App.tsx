@@ -1,4 +1,7 @@
 import React from 'react';
+import {AuthProvider, useAuth} from './context/AuthContext';
+import {AuthGate} from './components/AuthGate';
+import {ProfilePage} from './pages/ProfilePage';
 import { AppProvider, useApp } from './context/AppContext';
 import { AppShell } from './components/layout/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
@@ -14,6 +17,8 @@ const ActivePageRouter: React.FC = () => {
   const { activeNav } = useApp();
 
   switch (activeNav) {
+    case 'profile':
+      return <ProfilePage />;
     case 'dashboard':
       return <DashboardPage />;
     case 'sms':
@@ -35,12 +40,17 @@ const ActivePageRouter: React.FC = () => {
   }
 };
 
-export default function App() {
+function AuthenticatedWorkspace() {
+  const {user} = useAuth();
   return (
-    <AppProvider>
+    <AppProvider key={user!.id}>
       <AppShell>
         <ActivePageRouter />
       </AppShell>
     </AppProvider>
   );
+}
+
+export default function App() {
+  return <AuthProvider><AuthGate><AuthenticatedWorkspace /></AuthGate></AuthProvider>;
 }
