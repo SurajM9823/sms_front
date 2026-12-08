@@ -25,6 +25,7 @@ import {
   ToastItem,
   UserRole,
 } from '../types';
+import {useWorkspace} from './WorkspaceContext';
 import {useAuth} from './AuthContext';
 import type {AuthUser} from '../api/auth';
 import { createSeedData } from '../data/seedData';
@@ -186,11 +187,21 @@ function loadInitialState(user: AuthUser): AppDataState {
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const {user} = useAuth();
+  const workspace = useWorkspace();
   const [state, setState] = useState<AppDataState>(() => loadInitialState(user!));
   const [navIntent, setNavIntent] = useState<NavigationIntent>({ section: 'dashboard' });
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [selectedBranchFilter, setSelectedBranchFilter] = useState<string>('all');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  useEffect(() => {
+    if (!workspace.data?.branches) return;
+    const branches: Branch[] = workspace.data.branches.map(branch => ({
+      id: String(branch.id), name: branch.name, address: '', contactNumber: '', managerName: '',
+      status: branch.status === 'Inactive' ? 'Inactive' : 'Active',
+    }));
+    setState(previous => ({...previous, branches}));
+  }, [workspace.data]);
 
   useEffect(() => {
     try {
@@ -209,10 +220,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Temporary product policy: every authenticated role can open every page.
   // Branch scope still follows the server-assigned branch.
   const currentPermissions = useMemo<RolePermissions>(() => ({
-    viewAllBranches: !user?.branch, manageBranches: true, manageUsersAndSettings: true,
+    viewAllBranches: workspace.data?.permissions?.view_all_branches === true, manageBranches: workspace.data?.permissions?.manage_branches === true, manageUsersAndSettings: workspace.data?.permissions?.manage_employees === true,
     sendCampaignSms: true, configureSmsAutomation: true, deleteRecords: true,
     viewAllEmployeeReports: true, exportReports: true,
-  }), [user?.branch]);
+  }), [workspace.data]);
 
   // Only Organization Admin (viewAllBranches) can view all branches; others strictly isolated to assigned branch
   const effectiveBranchId = useMemo(() => {

@@ -1,5 +1,6 @@
 import React from 'react';
 import {AuthProvider, useAuth} from './context/AuthContext';
+import {WorkspaceProvider} from './context/WorkspaceContext';
 import {AuthGate} from './components/AuthGate';
 import {ProfilePage} from './pages/ProfilePage';
 import { AppProvider, useApp } from './context/AppContext';
@@ -43,11 +44,11 @@ const ActivePageRouter: React.FC = () => {
 function AuthenticatedWorkspace() {
   const {user} = useAuth();
   return (
-    <AppProvider key={user!.id}>
+    <WorkspaceProvider key={`${user!.id}:${user!.organization?.id}:${user!.branch?.id}`}><AppProvider>
       <AppShell>
         <ActivePageRouter />
       </AppShell>
-    </AppProvider>
+    </AppProvider></WorkspaceProvider>
   );
 }
 

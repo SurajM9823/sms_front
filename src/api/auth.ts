@@ -12,13 +12,13 @@ export interface AuthUser {
   employee: {designation: {id: number; name: string}; phone: string; joined_on: string | null; address: string} | null;
 }
 
-const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+export const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${base}/auth/${path}/`, {
+  const response = await fetch(`${API_BASE}/auth/${path}/`, {
     ...options, credentials: 'include', cache: 'no-store',
     headers: {Accept: 'application/json', ...options.headers},
   });
@@ -40,7 +40,7 @@ function validateUser(data: {user: AuthUser}): AuthUser {
 export async function currentUser(): Promise<AuthUser> {
   return validateUser(await request<{user: AuthUser}>('me'));
 }
-async function csrfToken(): Promise<string> {
+export async function csrfToken(): Promise<string> {
   return (await request<{csrfToken: string}>('csrf')).csrfToken;
 }
 export async function signIn(username: string, password: string): Promise<AuthUser> {

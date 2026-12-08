@@ -41,6 +41,14 @@ Deploy the backend JSON auth routes from `sms_back` as well. The HTML `/api/logi
 
 The regression tests cover initial loading, cached demo identities, successful login/profile/logout, restored owner sessions, invalid credentials, failed logout, network errors and HTML fallbacks.
 
-## Operational data
+## Branches, employees and reports
 
-Only authentication/profile are integrated with Django. Other existing customer, sales, SMS and operational forms still use browser-local data and simulated SMS. Browser-local workspaces are separated by organization, branch and user ID, and start without seeded records. Use Django management pages for real branch/user creation until those APIs are implemented.
+Branches, employees, birthday directories, daily reports, field reports and missing required daily-report views are backed by Django under `/api/workspace/`. Server permissions control visible management actions. Organization owners manage every branch within their organization. Branch administrators manage employees within their assigned branch only; ordinary branch users have read-only directories and may submit/edit their own work reports. A custom role name never grants organization ownership.
+
+Branch and employee lists use server-side search/filtering and pagination. Excel/CSV exports and Print / Save as PDF include all filtered rows, not just the displayed page, under the same server scope. Every employee is attached to a branch through a required user account. Creating an employee creates that login automatically, or links an existing unlinked account in the same branch. Employee deactivation disables the account; branch deactivation prevents branch-user access. Saved role/designation selectors allow searching and adding custom values.
+
+The frontend requires backend migrations `0003` and `0004` and the new workspace endpoints. Deploy/migrate the backend first, then rebuild this frontend. See the backend `WORKSPACE_API.md` for payloads and filters. Birthday directories do not send SMS; missing daily-report views use calendar dates without organization holiday exceptions.
+
+Customer, sales, SMS and other unconnected pages still use browser-local data and simulated SMS. Earlier browser-local demo records are not automatically imported into the backend.
+
+Employee transfers do not move report history: reports retain the branch recorded at submission. A destination branch cannot read reports from the employee's previous branch.

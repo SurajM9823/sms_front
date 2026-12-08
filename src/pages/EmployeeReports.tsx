@@ -1,0 +1,57 @@
+import React, {useState} from 'react';
+import {useAuth} from '../context/AuthContext';
+import {useWorkspace} from '../context/WorkspaceContext';
+import {ReportRecord, mutate} from '../api/workspace';
+import {Button} from '../components/ui/Button';
+import {Modal} from '../components/ui/Modal';
+import {useDirectory, Notice, message, ExportActions, LiveTable, ServerPagination, TextField, SelectField} from '../components/WorkspaceUI';
+
+export function EmployeeReports({kind}: {kind: 'daily' | 'field'}) {
+  const {user} = useAuth(); const {data} = useWorkspace();
+  const manager = data?.permissions.manage_employees === true;
+  const today = new Date().toLocaleDateString('en-CA');
+  const [filters, setFilters] = useState({search: '', branch: user?.branch ? String(user.branch.id) : 'all', employee: 'all', from: today, to: today});
+  const [missing, setMissing] = useState(false); const [missingDate, setMissingDate] = useState(today);
+  const [page, setPage] = useState(1); const [size, setSize] = useState(15);
+  const path = missing ? 'reports/missing' : `reports/${kind}`;
+  const query = missing ? {date: missingDate, branch: filters.branch, employee: filters.employee} : filters;
+  const directory = useDirectory<ReportRecord>(path, {...query, page, page_size: size});
+  const employeeOptions = (data?.employees || []).filter(employee => filters.branch === 'all' || String(employee.branch_id) === filters.branch);
+  const writableOptions = (data?.employees || []).filter(employee => (manager || employee.user_id === user?.id) && employee.status === 'Active');
+  const fields = kind === 'daily' ? ['work_completed', 'work_pending', 'remarks'] : ['customer_or_org', 'location', 'purpose', 'work_details', 'outcome', 'next_follow_up'];
+  const [draft, setDraft] = useState<Record<string, string>>({}); const [open, setOpen] = useState(false); const [editing, setEditing] = useState<ReportRecord | null>(null); const [viewing, setViewing] = useState<ReportRecord | null>(null);
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  function filter(key: string, value: string) {setFilters(previous => ({...previous, [key]: value, ...(key === 'branch' ? {employee: 'all'} : {})})); setPage(1);}
+  function add() {setDraft({employee: '', date: today, ...Object.fromEntries(fields.map(key => [key, '']))}); setEditing(null); setError(''); setOpen(true);}
+  function edit(row: ReportRecord) {setDraft({employee: String(row.employee_id), date: row.date, ...Object.fromEntries(fields.map(key => [key, String(row[key as keyof ReportRecord] || '')]))}); setEditing(row); setError(''); setOpen(true);}
+  function canEdit(row: ReportRecord) {return manager || data?.employees.some(employee => employee.id === row.employee_id && employee.user_id === user?.id);}
+  async function save(event: React.FormEvent) {
+    event.preventDefault(); if (busy) return; setBusy(true); setError('');
+    try {await mutate(`reports/${kind}${editing ? `/${editing.id}` : ''}`, draft, editing ? 'PATCH' : 'POST'); setOpen(false); directory.reload();}
+    catch (e) {setError(message(e));} finally {setBusy(false);}
+  }
+  async function remove(row: ReportRecord) {
+    if (!window.confirm('Delete this submitted report?') || busy) return; setBusy(true); setError('');
+    try {await mutate(`reports/${kind}/${row.id}`, {}, 'DELETE'); directory.reload();}
+    catch (e) {setError(message(e));} finally {setBusy(false);}
+  }
+  return <section className="space-y-4">
+    <div className="flex flex-wrap gap-2 justify-between"><ExportActions path={path} query={query} disabled={directory.loading} />{writableOptions.length > 0 && <Button size="sm" onClick={add}>Add {kind} report</Button>}</div>
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-white border rounded p-4">
+      {data?.permissions.view_all_branches ? <SelectField label="Report branches" value={filters.branch} onChange={value => filter('branch', value)} options={data.branches} /> : <div className="text-xs">Branch<div className="mt-2">{user?.branch?.name}</div></div>}
+      <SelectField label="Report employees" value={filters.employee} onChange={value => filter('employee', value)} options={employeeOptions} />
+      {kind === 'daily' && <label className="text-xs">Report status<select aria-label="Report status" value={missing ? 'missing' : 'submitted'} onChange={event => {setMissing(event.target.value === 'missing'); setPage(1);}} className="block border p-2 rounded"><option value="submitted">Submitted</option><option value="missing">Missing required report</option></select></label>}
+      {missing ? <TextField label="Missing report date" type="date" value={missingDate} onChange={value => {setMissingDate(value); setPage(1);}} /> : <><TextField label="Search reports" value={filters.search} onChange={value => filter('search', value)} /><TextField label="Report from" type="date" value={filters.from} onChange={value => filter('from', value)} /><TextField label="Report to" type="date" value={filters.to} onChange={value => filter('to', value)} /></>}
+      <div className="flex gap-2 items-end"><Button variant="secondary" size="sm" onClick={() => {setFilters({search: '', branch: user?.branch ? String(user.branch.id) : 'all', employee: 'all', from: today, to: today}); setMissingDate(today); setPage(1);}}>Clear filters</Button><Button size="sm" variant="secondary" onClick={directory.reload}>Refresh</Button></div>
+    </div>
+    {missing && <p className="text-xs text-slate-500">Active employees marked as requiring a daily report, joined by the selected date, without a submission. This list uses calendar dates; holiday exceptions are not configured.</p>}
+    <Notice error={!open ? error : ''} />
+    <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[
+      {label: 'Employee', cell: row => row.employee_name}, {label: 'Branch', cell: row => row.branch_name}, {label: 'Date', cell: row => row.date},
+      ...(!missing ? [{label: kind === 'daily' ? 'Completed work' : 'Customer / organization', cell: (row: ReportRecord) => kind === 'daily' ? row.work_completed : row.customer_or_org}, {label: 'Actions', cell: (row: ReportRecord) => <div className="flex gap-1"><Button variant="ghost" size="sm" onClick={() => setViewing(row)}>View</Button>{canEdit(row) && <><Button variant="ghost" size="sm" onClick={() => edit(row)}>Edit</Button><Button variant="ghost" size="sm" disabled={busy} onClick={() => void remove(row)}>Delete</Button></>}</div>}] : []),
+    ]} />
+    <ServerPagination data={directory.data} setPage={setPage} setSize={value => {setSize(value); setPage(1);}} />
+    <Modal open={open} onClose={() => !busy && setOpen(false)} title={`${editing ? 'Edit' : 'Add'} ${kind} report`} maxWidthClass="max-w-3xl"><form className="space-y-4" onSubmit={save}><Notice error={error} /><div className="grid grid-cols-1 sm:grid-cols-2 gap-4"><SelectField label="Employee" value={draft.employee || ''} onChange={value => setDraft({...draft, employee: value})} options={writableOptions} all={false} /><TextField label="Date" type="date" required value={draft.date || ''} onChange={value => setDraft({...draft, date: value})} />{fields.map(key => key === 'next_follow_up' ? <TextField key={key} label="Next follow up" type="date" value={draft[key] || ''} onChange={value => setDraft({...draft, [key]: value})} /> : <label key={key} className="text-xs">{key.replaceAll('_', ' ')}<textarea aria-label={key.replaceAll('_', ' ')} className="block border rounded p-2 w-full" required={['work_completed', 'customer_or_org', 'location', 'purpose', 'work_details'].includes(key)} value={draft[key] || ''} onChange={event => setDraft({...draft, [key]: event.target.value})} /></label>)}</div><Button type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save report'}</Button></form></Modal>
+    <Modal open={!!viewing} onClose={() => setViewing(null)} title={`${kind} report`}>{viewing && <dl className="space-y-3">{Object.entries(viewing).filter(([key]) => !['id', 'employee_id', 'branch_id'].includes(key)).map(([key, value]) => <div key={key}><dt className="text-xs text-slate-500">{key.replaceAll('_', ' ')}</dt><dd className="whitespace-pre-wrap">{value || '-'}</dd></div>)}</dl>}</Modal>
+  </section>;
+}

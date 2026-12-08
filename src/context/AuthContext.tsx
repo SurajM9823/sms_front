@@ -35,7 +35,9 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === 'visible') void restore(); };
     document.addEventListener('visibilitychange', refresh);
-    return () => document.removeEventListener('visibilitychange', refresh);
+    const expired = () => void restore();
+    window.addEventListener('session-expired', expired);
+    return () => {document.removeEventListener('visibilitychange', refresh); window.removeEventListener('session-expired', expired);};
   }, [restore]);
 
   async function signIn(username: string, password: string) {
