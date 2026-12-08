@@ -31,6 +31,9 @@ beforeEach(() => {
     if (url.pathname === '/api/auth/me/') return json({user});
     if (url.pathname === '/api/auth/csrf/') return json({csrfToken: 'token'});
     if (url.pathname === '/api/workspace/bootstrap/') return json(workspace);
+    if (url.pathname === '/api/workspace/customers/' && method === 'GET') return json(directory([
+      {id: 41, name: 'Sita Home', mobile: '9800000001', branch: {id: 1, name: branch.name}, customer_type: 'Homeowner', company: '', email: '', address: 'Kathmandu', delivery_address: 'New building', notes: '', status: 'Active', created_at: '2026-12-08T00:00:00Z', updated_at: '2026-12-08T00:00:00Z'},
+    ], url));
     if (url.searchParams.get('format')) return new Response('export', {headers: {'Content-Type': url.searchParams.get('format') === 'print' ? 'text/html' : 'application/octet-stream'}});
     if (method !== 'GET') {onMutate(url.pathname, body); return json({id: 11, ...body});}
     if (url.pathname === '/api/workspace/branches/') {
@@ -152,5 +155,32 @@ describe('server-backed branch and employee pages', () => {
     await waitFor(() => expect(requests.some(request => request.url.pathname === '/api/workspace/reports/daily/')).toBe(true));
     fireEvent.change(screen.getByLabelText('Report status'), {target: {value: 'missing'}});
     await waitFor(() => expect(requests.some(request => request.url.pathname === '/api/workspace/reports/missing/')).toBe(true));
+  });
+});
+
+describe('persistent customers', () => {
+  it('shows saved customer details and submits edits to the API', async () => {
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'View'}));
+    expect(screen.getByText('New building')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', {name: 'Edit Customer'}));
+    const modal = screen.getByRole('dialog');
+    fireEvent.change(within(modal).getByLabelText('Customer name'), {target: {value: 'Sita Updated'}});
+    fireEvent.click(within(modal).getByRole('button', {name: 'Save Changes'}));
+    await screen.findByText('Customer updated successfully.');
+    expect(requests.some(request => request.method === 'PATCH' && request.url.pathname === '/api/workspace/customers/41/' && request.body.name === 'Sita Updated')).toBe(true);
+  });
+  it('preserves entered fields and displays save errors', async () => {
+    onMutate = () => {throw new Error('A customer with this mobile number already exists.');};
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Add Customer'}));
+    const modal = screen.getByRole('dialog');
+    fireEvent.change(within(modal).getByLabelText('Customer name'), {target: {value: 'Duplicate'}});
+    fireEvent.change(within(modal).getByLabelText('Mobile number'), {target: {value: '+9779800000001'}});
+    fireEvent.change(within(modal).getByLabelText('Branch'), {target: {value: '1'}});
+    fireEvent.click(within(modal).getByRole('button', {name: 'Add Customer'}));
+    await within(modal).findByText('A customer with this mobile number already exists.');
+    expect((within(modal).getByLabelText('Customer name') as HTMLInputElement).value).toBe('Duplicate');
+    expect(screen.queryByText('Customer added successfully.')).toBeNull();
   });
 });

@@ -28,6 +28,7 @@ import {
 import {useWorkspace} from './WorkspaceContext';
 import {useAuth} from './AuthContext';
 import type {AuthUser} from '../api/auth';
+import {get, mutate, Directory} from '../api/workspace';
 import { createSeedData } from '../data/seedData';
 import {
   formatDateShort,
@@ -81,7 +82,7 @@ interface AppContextValue {
   switchActiveUser: (userId: string) => void;
 
   // Customers, Visits & Inquiries
-  addCustomer: (data: Omit<Customer, 'id' | 'createdAt'>) => Customer;
+  addCustomer: (data: Omit<Customer, 'id' | 'createdAt'>) => Promise<Customer>;
   updateCustomer: (id: string, data: Partial<Omit<Customer, 'id' | 'createdAt'>>) => void;
   deleteCustomer: (id: string) => void;
   addVisit: (
@@ -263,6 +264,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     []
   );
 
+  useEffect(() => {
+    if (!['customers', 'sms', 'sales'].includes(navIntent.section)) return;
+    const controller = new AbortController();
+    type Contact = {id: number; name: string; mobile: string; address: string; notes: string; branch: {id: number}; created_at: string};
+    const refresh = async () => {
+      // Do not retain browser-only contacts if the server directory is unavailable.
+      setState(previous => ({...previous, customers: []}));
+      try {
+        const contacts: Customer[] = [];
+        let page = 1;
+        let pages = 1;
+        do {
+          const result = await get<Directory<Contact>>('customers', {status: 'Active', page, page_size: 100}, controller.signal);
+          contacts.push(...result.results.map(customer => ({id: String(customer.id), name: customer.name, mobile: customer.mobile,
+            address: customer.address, remarks: customer.notes, branchId: String(customer.branch.id), createdAt: customer.created_at})));
+          pages = result.total_pages; page += 1;
+        } while (page <= pages && !controller.signal.aborted);
+        if (!controller.signal.aborted) setState(previous => ({...previous, customers: contacts}));
+      } catch (error) {
+        if (!controller.signal.aborted) pushToast('Unable to load customer contacts', 'error', error instanceof Error ? error.message : 'Please retry.');
+      }
+    };
+    void refresh();
+    window.addEventListener('customers-updated', refresh);
+    return () => {controller.abort(); window.removeEventListener('customers-updated', refresh);};
+  }, [navIntent.section, pushToast]);
+
   const navigate = useCallback(
     (section: NavSection, subTab?: string, customerId: string | null = null) => {
       setNavIntent({ section, subTab });
@@ -420,11 +448,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Customers
   const addCustomer = useCallback(
-    (data: Omit<Customer, 'id' | 'createdAt'>): Customer => {
+    async (data: Omit<Customer, 'id' | 'createdAt'>): Promise<Customer> => {
+      const saved = await mutate<{id: number; created_at: string; mobile: string}>('customers', {
+        name: data.name, mobile: data.mobile, address: data.address, branch: data.branchId, notes: data.remarks || '',
+      });
       const customer: Customer = {
         ...data,
-        id: generateId('cust'),
-        createdAt: new Date().toISOString(),
+        mobile: saved.mobile,
+        id: String(saved.id),
+        createdAt: saved.created_at,
       };
       setState((prev) => ({ ...prev, customers: [customer, ...prev.customers] }));
       pushToast('Customer added', 'success', customer.name);

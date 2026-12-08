@@ -15,7 +15,7 @@ interface CustomerSearchSelectProps {
     mobile: string;
     address: string;
     branchId: string;
-  }) => Customer;
+  }) => Customer | Promise<Customer>;
   getBranchName?: (branchId: string) => string;
 }
 
@@ -45,6 +45,7 @@ export const CustomerSearchSelect: React.FC<CustomerSearchSelectProps> = ({
   const [newMobile, setNewMobile] = useState('');
   const [newAddress, setNewAddress] = useState('');
   const [createError, setCreateError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (selectedCustomer) {
@@ -101,7 +102,8 @@ export const CustomerSearchSelect: React.FC<CustomerSearchSelectProps> = ({
     }, 30);
   };
 
-  const handleConfirmQuickCreate = () => {
+  const handleConfirmQuickCreate = async () => {
+    if (saving) return;
     const trimmedName = newName.trim();
     if (!trimmedName) {
       setCreateError('Customer name is required.');
@@ -118,7 +120,9 @@ export const CustomerSearchSelect: React.FC<CustomerSearchSelectProps> = ({
       return;
     }
 
-    const created = onQuickCreateCustomer({
+    setSaving(true);
+    try {
+    const created = await onQuickCreateCustomer({
       name: trimmedName,
       mobile: phoneCheck.normalized,
       address: newAddress.trim(),
@@ -128,6 +132,9 @@ export const CustomerSearchSelect: React.FC<CustomerSearchSelectProps> = ({
     setQuery(created.name);
     setCreating(false);
     setCreateError('');
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : 'Unable to create customer. Please retry.');
+    } finally {setSaving(false);}
   };
 
   return (
@@ -246,7 +253,7 @@ export const CustomerSearchSelect: React.FC<CustomerSearchSelectProps> = ({
             </button>
           </div>
 
-          {createError && <p className="text-[12px] text-[#B91C1C]">{createError}</p>}
+          {createError && <p role="alert" className="text-[12px] text-[#B91C1C]">{createError}</p>}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
@@ -291,7 +298,7 @@ export const CustomerSearchSelect: React.FC<CustomerSearchSelectProps> = ({
           </div>
 
           <div className="flex justify-end">
-            <Button type="button" size="sm" variant="primary" onClick={handleConfirmQuickCreate}>
+            <Button type="button" size="sm" variant="primary" disabled={saving} onClick={handleConfirmQuickCreate}>
               Save & Select Customer
             </Button>
           </div>
