@@ -52,3 +52,12 @@ The frontend requires backend migrations `0003` and `0004` and the new workspace
 Customer, sales, SMS and other unconnected pages still use browser-local data and simulated SMS. Earlier browser-local demo records are not automatically imported into the backend.
 
 Employee transfers do not move report history: reports retain the branch recorded at submission. A destination branch cannot read reports from the employee's previous branch.
+
+
+## SMS settings
+
+Settings opens SMS Gateway by default. Company Profile and User Management have been removed; organization details come from Django. Roles & Permissions and General & Holidays remain unchanged.
+
+Sparrow configuration is stored per organization in Django. Only the organization owner can save/remove its encrypted API token, check credits, send a real test message and view test history. Branch users have read-only configuration visibility. Blank token input preserves the existing secret; removal disables the gateway. Tokens never appear in API responses or browser storage.
+
+Deploy backend migration 0005 and its new cryptography dependency before this frontend. Configure your approved sender ID and token, save, then check credits. Test messages consume Sparrow credits and are reported as Queued rather than Delivered. No real SMS is sent by automated tests. Bulk SMS and automations remain separate demo features. See the backend SMS_SETTINGS.md for endpoint and key-management details.

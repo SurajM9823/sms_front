@@ -7,7 +7,7 @@ export interface AuthUser {
   user_type: string;
   is_employee: boolean;
   role: {id: number; name: string} | null;
-  organization: {id: number; name: string} | null;
+  organization: {id: number; name: string; email?: string; phone?: string; address?: string} | null;
   branch: {id: number; name: string; code: string} | null;
   employee: {designation: {id: number; name: string}; phone: string; joined_on: string | null; address: string} | null;
 }

@@ -160,7 +160,7 @@ function loadInitialState(user: AuthUser): AppDataState {
   };
   const applyIdentity = (data: AppDataState): AppDataState => ({...data,
     users: [identity], activeUserId: identity.id,
-    company: {...data.company, name: user.organization?.name || 'SMS Workspace'},
+    company: {name: user.organization?.name || 'SMS Workspace', address: user.organization?.address || '', contactNumber: user.organization?.phone || ''},
     branches: user.branch ? [{id: String(user.branch.id), name: user.branch.name,
       address: '', contactNumber: '', managerName: '', status: 'Active'}] : [],
   });
@@ -1354,7 +1354,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [pushToast, user]);
 
   const value: AppContextValue = {
-    state,
+    state: {...state, company: {name: user?.organization?.name || 'SMS Workspace', address: user?.organization?.address || '', contactNumber: user?.organization?.phone || ''}},
     activeNav: navIntent.section,
     activeSubTab: navIntent.subTab,
     selectedCustomerId,
