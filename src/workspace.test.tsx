@@ -16,6 +16,7 @@ let requests: {url: URL; method: string; body: Record<string, unknown>}[];
 let onMutate: (path: string, body: Record<string, unknown>) => void;
 let followUpCompleted = false;
 let followUpCancelled = false;
+let inquiryStage = 'New Inquiry';
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}});
 function directory<T>(results: T[], url: URL) {
   const size = Number(url.searchParams.get('page_size') || 15), page = Number(url.searchParams.get('page') || 1);
@@ -28,6 +29,7 @@ beforeEach(() => {
   localStorage.clear();
   followUpCompleted = false;
   followUpCancelled = false;
+  inquiryStage = 'New Inquiry';
   vi.stubGlobal('fetch', vi.fn(async (input: string, options?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost'); const method = options?.method || 'GET';
     const body = options?.body ? JSON.parse(String(options.body)) : {};
@@ -46,7 +48,10 @@ beforeEach(() => {
       {id: 91, kind: 'Rescheduled', old_due_at: '2020-01-01T00:00:00Z', new_due_at: '2030-01-01T00:00:00Z', old_status: 'Pending', new_status: 'Pending', reason: 'Customer requested another time', changed_by: 'Actual Admin', changed_at: '2026-12-09T00:00:00Z'},
     ], url));
     if (url.pathname === '/api/workspace/inquiries/' && method === 'GET') return json(directory([
-      {id: 71, can_schedule: true, customer_id: 41, customer_name: 'Sita Home', customer_mobile: '9800000001', branch: {id: 1, name: branch.name}, source: 'Phone inquiry', requirements: 'Bathroom tiles', interested_in: 'Tiles', status: 'New Inquiry', registered_by: 'Actual Admin', assigned_employee: {id: 11, name: 'Real Teacher'}, estimated_value: '5000.00', next_follow_up: null, created_at: '2026-12-09T00:00:00Z'},
+      {id: 71, can_schedule: inquiryStage !== 'Lost', can_update_stage: user.user_type === 'organization_owner', version: 0, loss_reason: inquiryStage === 'Lost' ? 'Price too high' : '', pending_follow_up_count: 2, customer_id: 41, customer_name: 'Sita Home', customer_mobile: '9800000001', branch: {id: 1, name: branch.name}, source: 'Phone inquiry', requirements: 'Bathroom tiles', interested_in: 'Tiles', status: inquiryStage, registered_by: 'Actual Admin', assigned_employee: {id: 11, name: 'Real Teacher'}, estimated_value: '5000.00', next_follow_up: null, created_at: '2026-12-09T00:00:00Z'},
+    ], url));
+    if (url.pathname === '/api/workspace/inquiries/71/stage-history/' && method === 'GET') return json(directory([
+      {id: 101, from_stage: 'New Inquiry', to_stage: 'Contacted', reason: 'Customer requirements discussed', loss_reason: '', changed_by: 'Actual Admin', changed_at: '2026-12-09T00:00:00Z'},
     ], url));
     if (url.pathname.endsWith('/activities/') && method === 'GET') return json(directory([
       {id: 72, inquiry_id: 71, activity_type: 'Phone call', notes: 'Bathroom tiles', branch: {id: 1, name: branch.name}, recorded_by: 'Actual Admin', occurred_at: '2026-12-09T00:00:00Z'},
@@ -427,5 +432,58 @@ describe('follow-up schedule changes', () => {
     fireEvent.click(within(dialog).getByRole('button', {name: 'Save New Schedule'}));
     await within(dialog).findByText('This follow-up changed. Refresh and retry.');
     expect((within(dialog).getByLabelText('Reason for rescheduling') as HTMLTextAreaElement).value).toBe('Customer requested another time');
+  });
+});
+
+describe('inquiry progress and loss tracking', () => {
+  it('updates a stage with notes and displays stage history', async () => {
+    onMutate = (path, body) => {if (path.endsWith('/stage/')) inquiryStage = String(body.status);};
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Inquiries'}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Update Stage'}));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('New inquiry stage'), {target: {value: 'Contacted'}});
+    fireEvent.change(within(dialog).getByLabelText('Reason / progress notes'), {target: {value: 'Customer requirements discussed'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Stage'}));
+    await screen.findByText('Inquiry stage updated. History preserved.');
+    const request = requests.find(request => request.url.pathname === '/api/workspace/inquiries/71/stage/' && request.method === 'POST');
+    expect(request?.body.status).toBe('Contacted');
+    expect(request?.body.version).toBe(0);
+    expect(request?.body.request_id).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', {name: 'Stage History'}));
+    await within(screen.getByRole('dialog')).findByText('Customer requirements discussed');
+  });
+  it('requires a loss reason and warns that existing follow-ups remain active', async () => {
+    onMutate = (path, body) => {if (path.endsWith('/stage/')) inquiryStage = String(body.status);};
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Inquiries'}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Update Stage'}));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('New inquiry stage'), {target: {value: 'Lost'}});
+    fireEvent.change(within(dialog).getByLabelText('Reason / progress notes'), {target: {value: 'Price outside the customer budget'}});
+    expect(within(dialog).getByText(/2 pending follow-up/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Stage'}));
+    expect(requests.some(request => request.url.pathname.endsWith('/stage/'))).toBe(false);
+    fireEvent.change(within(dialog).getByLabelText('Lost reason'), {target: {value: 'Price too high'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Stage'}));
+    await screen.findByText('Inquiry stage updated. History preserved.');
+    await screen.findByText('Lost: Price too high');
+    expect(screen.queryByRole('button', {name: 'Schedule follow-up'})).toBeNull();
+    expect(requests.some(request => request.url.pathname.endsWith('/stage/') && request.body.loss_reason === 'Price too high')).toBe(true);
+  });
+  it('preserves progress notes on error and filters inquiry stages', async () => {
+    onMutate = () => {throw new Error('This inquiry changed. Refresh and retry.');};
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Inquiries'}));
+    fireEvent.change(await screen.findByLabelText('Inquiry stage'), {target: {value: 'On Hold'}});
+    await waitFor(() => expect(requests.some(request => request.url.pathname === '/api/workspace/inquiries/' && request.url.searchParams.get('status') === 'On Hold')).toBe(true));
+    fireEvent.click(await screen.findByRole('button', {name: 'Update Stage'}));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).queryByRole('option', {name: 'Won'})).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText('New inquiry stage'), {target: {value: 'On Hold'}});
+    fireEvent.change(within(dialog).getByLabelText('Reason / progress notes'), {target: {value: 'Customer postponed construction'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Stage'}));
+    await within(dialog).findByText('This inquiry changed. Refresh and retry.');
+    expect((within(dialog).getByLabelText('Reason / progress notes') as HTMLTextAreaElement).value).toBe('Customer postponed construction');
   });
 });
