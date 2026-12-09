@@ -14,6 +14,8 @@ let rows: BranchRecord[];
 let employees: EmployeeRecord[];
 let requests: {url: URL; method: string; body: Record<string, unknown>}[];
 let onMutate: (path: string, body: Record<string, unknown>) => void;
+let followUpCompleted = false;
+let followUpCancelled = false;
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}});
 function directory<T>(results: T[], url: URL) {
   const size = Number(url.searchParams.get('page_size') || 15), page = Number(url.searchParams.get('page') || 1);
@@ -24,6 +26,8 @@ beforeEach(() => {
   workspace = {permissions: {manage_branches: true, manage_employees: true, view_all_branches: true}, branches: [{id: 1, name: branch.name, status: 'Active'}, {id: 2, name: 'Second campus', status: 'Active'}], roles: [{id: 2, name: 'Employee'}], designations: [{id: 3, name: 'Teacher'}], employees: [{id: 11, name: employee.full_name, branch_id: 1, user_id: 7, status: 'Active'}]};
   rows = [branch]; employees = [employee]; requests = []; onMutate = () => {};
   localStorage.clear();
+  followUpCompleted = false;
+  followUpCancelled = false;
   vi.stubGlobal('fetch', vi.fn(async (input: string, options?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost'); const method = options?.method || 'GET';
     const body = options?.body ? JSON.parse(String(options.body)) : {};
@@ -31,8 +35,25 @@ beforeEach(() => {
     if (url.pathname === '/api/auth/me/') return json({user});
     if (url.pathname === '/api/auth/csrf/') return json({csrfToken: 'token'});
     if (url.pathname === '/api/workspace/bootstrap/') return json(workspace);
+    if (url.pathname === '/api/workspace/follow-ups/' && method === 'GET') return json(directory([
+      {id: 81, inquiry_id: 71, customer_id: 41, customer_name: 'Sita Home', customer_mobile: '9800000001', branch: {id: 1, name: branch.name},
+       action: 'Call', due_at: '2020-01-01T00:00:00Z', priority: 'High', notes: 'Discuss tiles', assigned_employee: {id: 11, name: 'Real Teacher'},
+       status: followUpCancelled ? 'Cancelled' : followUpCompleted ? 'Completed' : 'Pending', overdue: !followUpCompleted && !followUpCancelled, outcome: followUpCompleted ? 'Customer interested' : '', outcome_notes: followUpCompleted ? 'Quotation requested' : '',
+       created_by: 'Actual Admin', completed_by: followUpCompleted ? 'Actual Admin' : null, completed_at: followUpCompleted ? '2026-12-09T00:00:00Z' : null, previous_id: null, version: 0, can_complete: !followUpCompleted && !followUpCancelled,
+       can_reschedule: !followUpCompleted && !followUpCancelled, can_cancel: !followUpCompleted && !followUpCancelled, cancelled_by: followUpCancelled ? 'Actual Admin' : null, cancelled_at: followUpCancelled ? '2026-12-09T00:00:00Z' : null, cancellation_reason: followUpCancelled ? 'Customer postponed the work' : ''},
+    ], url));
+    if (url.pathname === '/api/workspace/follow-ups/81/history/' && method === 'GET') return json(directory([
+      {id: 91, kind: 'Rescheduled', old_due_at: '2020-01-01T00:00:00Z', new_due_at: '2030-01-01T00:00:00Z', old_status: 'Pending', new_status: 'Pending', reason: 'Customer requested another time', changed_by: 'Actual Admin', changed_at: '2026-12-09T00:00:00Z'},
+    ], url));
+    if (url.pathname === '/api/workspace/inquiries/' && method === 'GET') return json(directory([
+      {id: 71, can_schedule: true, customer_id: 41, customer_name: 'Sita Home', customer_mobile: '9800000001', branch: {id: 1, name: branch.name}, source: 'Phone inquiry', requirements: 'Bathroom tiles', interested_in: 'Tiles', status: 'New Inquiry', registered_by: 'Actual Admin', assigned_employee: {id: 11, name: 'Real Teacher'}, estimated_value: '5000.00', next_follow_up: null, created_at: '2026-12-09T00:00:00Z'},
+    ], url));
+    if (url.pathname.endsWith('/activities/') && method === 'GET') return json(directory([
+      {id: 72, inquiry_id: 71, activity_type: 'Phone call', notes: 'Bathroom tiles', branch: {id: 1, name: branch.name}, recorded_by: 'Actual Admin', occurred_at: '2026-12-09T00:00:00Z'},
+    ], url));
+    if (url.pathname === '/api/workspace/customer-types/' && method === 'GET') return json({results: ['Homeowner', 'Contractor', 'Architect', 'Interior Designer', 'Builder / Developer', 'Dealer / Retailer', 'Business']});
     if (url.pathname === '/api/workspace/customers/' && method === 'GET') return json(directory([
-      {id: 41, name: 'Sita Home', mobile: '9800000001', branch: {id: 1, name: branch.name}, customer_type: 'Homeowner', company: '', email: '', address: 'Kathmandu', delivery_address: 'New building', notes: '', status: 'Active', created_at: '2026-12-08T00:00:00Z', updated_at: '2026-12-08T00:00:00Z'},
+      {id: 41, can_edit: user.user_type === 'organization_owner', name: 'Sita Home', mobile: '9800000001', branch: {id: 1, name: branch.name}, customer_type: 'Homeowner', company: '', email: '', address: 'Kathmandu', delivery_address: 'New building', notes: '', status: 'Active', created_at: '2026-12-08T00:00:00Z', updated_at: '2026-12-08T00:00:00Z'},
     ], url));
     if (url.searchParams.get('format')) return new Response('export', {headers: {'Content-Type': url.searchParams.get('format') === 'print' ? 'text/html' : 'application/octet-stream'}});
     if (method !== 'GET') {onMutate(url.pathname, body); return json({id: 11, ...body});}
@@ -182,5 +203,229 @@ describe('persistent customers', () => {
     await within(modal).findByText('A customer with this mobile number already exists.');
     expect((within(modal).getByLabelText('Customer name') as HTMLInputElement).value).toBe('Duplicate');
     expect(screen.queryByText('Customer added successfully.')).toBeNull();
+  });
+});
+
+describe('searchable customer types', () => {
+  it('searches existing types and adds a reusable custom type inline', async () => {
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Add Customer'}));
+    const modal = screen.getByRole('dialog');
+    const input = within(modal).getByRole('combobox', {name: 'Customer type'});
+    fireEvent.change(input, {target: {value: 'Interior'}});
+    expect(within(modal).getByRole('option', {name: 'Interior Designer'})).toBeTruthy();
+    fireEvent.click(within(modal).getByRole('option', {name: 'Interior Designer'}));
+    expect((input as HTMLInputElement).value).toBe('Interior Designer');
+    fireEvent.change(input, {target: {value: 'Plumbing Installer'}});
+    fireEvent.click(within(modal).getByRole('option', {name: 'Add custom type: Plumbing Installer'}));
+    await within(modal).findByText('Customer type "Plumbing Installer" added.');
+    expect(requests.some(request => request.url.pathname === '/api/workspace/customer-types/' && request.method === 'POST' && request.body.name === 'Plumbing Installer')).toBe(true);
+    expect((input as HTMLInputElement).value).toBe('Plumbing Installer');
+    fireEvent.focus(input);
+    expect(within(modal).queryByRole('option', {name: 'Add custom type: Plumbing Installer'})).toBeNull();
+  });
+  it('shows creation failures and keeps the typed custom name', async () => {
+    onMutate = () => {throw new Error('Unable to add type. Retry.');};
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Add Customer'}));
+    const modal = screen.getByRole('dialog');
+    const input = within(modal).getByRole('combobox', {name: 'Customer type'});
+    fireEvent.change(input, {target: {value: 'Installer'}});
+    fireEvent.keyDown(input, {key: 'Enter'});
+    await within(modal).findByRole('alert');
+    expect(within(modal).getByText('Unable to add type. Retry.')).toBeTruthy();
+    expect((input as HTMLInputElement).value).toBe('Installer');
+  });
+});
+
+describe('shared customer directory', () => {
+  it('lets branch users search other branches without exposing edit actions', async () => {
+    user = {...user, user_type: 'branch_user', branch: {id: 2, name: 'Second campus', code: 'second'}};
+    workspace.customer_branches = [...workspace.branches];
+    workspace.branches = [workspace.branches[1]];
+    workspace.permissions = {manage_branches: false, manage_employees: false, view_all_branches: false};
+    await navigate('Customers', 'Customers');
+    expect(requests.some(request => request.url.pathname === '/api/workspace/customers/' && request.url.searchParams.get('branch') === 'all')).toBe(true);
+    expect(screen.getByRole('button', {name: 'Sita Home'})).toBeTruthy();
+    expect(screen.queryByRole('button', {name: 'Edit'})).toBeNull();
+    fireEvent.change(screen.getByLabelText('Customer branch'), {target: {value: '1'}});
+    await waitFor(() => expect(requests.some(request => request.url.pathname === '/api/workspace/customers/' && request.url.searchParams.get('branch') === '1')).toBe(true));
+    fireEvent.click(screen.getByRole('button', {name: 'View'}));
+    expect(screen.queryByRole('button', {name: 'Edit Customer'})).toBeNull();
+    expect(screen.getByText(/Contact the registering branch/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', {name: 'Close modal'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Add Customer'}));
+    const modal = screen.getByRole('dialog');
+    expect((within(modal).getByLabelText('Branch') as HTMLSelectElement).value).toBe('2');
+    expect(within(modal).queryByRole('option', {name: 'Actual campus'})).toBeNull();
+  });
+});
+
+it('reuses another branch customer in Sales while retaining the sale branch', async () => {
+  user = {...user, user_type: 'branch_user', branch: {id: 2, name: 'Second campus', code: 'second'}};
+  workspace.customer_branches = [...workspace.branches];
+  workspace.branches = [workspace.branches[1]];
+  workspace.permissions = {manage_branches: false, manage_employees: false, view_all_branches: false};
+  await navigate('Sales', 'Sales');
+  fireEvent.click(screen.getAllByRole('button', {name: 'Add Sale'})[0]);
+  const dialog = screen.getByRole('dialog');
+  const search = within(dialog).getByPlaceholderText('Search customer by name or 10-digit mobile...');
+  fireEvent.focus(search);
+  const choice = await within(dialog).findByRole('button', {name: /Sita Home/});
+  expect(choice.textContent).toContain('Actual campus');
+  fireEvent.click(choice);
+  expect((within(dialog).getByLabelText('Branch') as HTMLSelectElement).value).toBe('2');
+});
+
+describe('inquiry registration and history', () => {
+  it('registers an inquiry for an existing shared customer with employee assignment', async () => {
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Record Inquiry'}));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(await within(dialog).findByRole('button', {name: /Sita Home.*9800000001/}));
+    fireEvent.change(within(dialog).getByLabelText('Inquiry branch'), {target: {value: '1'}});
+    fireEvent.change(within(dialog).getByLabelText('Assigned employee'), {target: {value: '11'}});
+    fireEvent.change(within(dialog).getByLabelText('How did this interaction happen?'), {target: {value: 'Phone inquiry'}});
+    fireEvent.change(within(dialog).getByLabelText('Customer requirements'), {target: {value: 'Bathroom tiles'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Inquiry'}));
+    await screen.findByText('Inquiry and initial interaction saved successfully.');
+    const request = requests.find(request => request.url.pathname === '/api/workspace/inquiries/' && request.method === 'POST');
+    expect(request?.body.customer_id).toBe(41);
+    expect(request?.body.assigned_employee).toBe('11');
+    expect(request?.body.source).toBe('Phone inquiry');
+    expect(request?.body.request_id).toBeTruthy();
+    expect(request?.body.new_customer).toBeUndefined();
+  });
+  it('keeps new customer and inquiry input on failure and reuses the retry reference', async () => {
+    onMutate = () => {throw new Error('Please check the mobile number.');};
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Record Inquiry'}));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByLabelText('New customer'));
+    fireEvent.change(within(dialog).getByLabelText('Customer name'), {target: {value: 'New Person'}});
+    fireEvent.change(within(dialog).getByLabelText('Mobile number'), {target: {value: '9800000009'}});
+    fireEvent.change(within(dialog).getByLabelText('Inquiry branch'), {target: {value: '1'}});
+    fireEvent.change(within(dialog).getByLabelText('How did this interaction happen?'), {target: {value: 'Employee site visit'}});
+    fireEvent.change(within(dialog).getByLabelText('Customer requirements'), {target: {value: 'Site measurement'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Inquiry'}));
+    await within(dialog).findByText('Please check the mobile number.');
+    expect((within(dialog).getByLabelText('Customer name') as HTMLInputElement).value).toBe('New Person');
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Inquiry'}));
+    await waitFor(() => expect(requests.filter(request => request.url.pathname === '/api/workspace/inquiries/' && request.method === 'POST').length).toBe(2));
+    const attempts = requests.filter(request => request.url.pathname === '/api/workspace/inquiries/' && request.method === 'POST');
+    expect(attempts[0].body.request_id).toBe(attempts[1].body.request_id);
+    expect(attempts[0].body.new_customer).toEqual({name: 'New Person', mobile: '9800000009', customer_type: 'Homeowner', address: '', email: ''});
+  });
+  it('shows persistent inquiry and actual interaction history on the customer profile', async () => {
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'View'}));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Inquiries'}));
+    await within(dialog).findByText(/Registered by Actual Admin/);
+    expect(within(dialog).getByText('Phone inquiry')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Activity History'}));
+    await within(dialog).findByText('Phone call');
+    expect(within(dialog).queryByText('Showroom visit')).toBeNull();
+  });
+});
+
+describe('persistent follow-up workflow', () => {
+  it('schedules an inquiry action with date, priority and employee', async () => {
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Inquiries'}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Schedule follow-up'}));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Follow-up date and time'), {target: {value: '2030-01-01T10:00'}});
+    fireEvent.change(within(dialog).getByLabelText('Priority'), {target: {value: 'High'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Follow-up'}));
+    await screen.findByText('Follow-up scheduled successfully.');
+    const saved = requests.find(request => request.url.pathname === '/api/workspace/follow-ups/' && request.method === 'POST');
+    expect(saved?.body.inquiry).toBe(71);
+    expect(saved?.body.priority).toBe('High');
+    expect(saved?.body.assigned_employee).toBe('11');
+    expect(saved?.body.request_id).toBeTruthy();
+  });
+  it('shows overdue work and requires an outcome before completion', async () => {
+    onMutate = path => {if (path.endsWith('/complete/')) followUpCompleted = true;};
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Follow-ups'}));
+    fireEvent.change(await screen.findByLabelText('Follow-up status'), {target: {value: 'Overdue'}});
+    await screen.findByText(/Overdue.*High/);
+    fireEvent.click(screen.getByRole('button', {name: 'Complete'}));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Complete Follow-up'}));
+    expect(requests.some(request => request.url.pathname.endsWith('/complete/'))).toBe(false);
+    fireEvent.change(within(dialog).getByLabelText('Follow-up outcome'), {target: {value: 'Customer interested'}});
+    fireEvent.change(within(dialog).getByLabelText('Outcome notes'), {target: {value: 'Quotation requested'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Complete Follow-up'}));
+    await screen.findByText('Follow-up completed and customer history updated.');
+    expect(requests.some(request => request.url.pathname === '/api/workspace/follow-ups/81/complete/' && request.body.outcome_notes === 'Quotation requested')).toBe(true);
+  });
+  it('keeps completion notes and next action when saving fails', async () => {
+    onMutate = () => {throw new Error('Unable to complete follow-up. Please retry.');};
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Follow-ups'}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Complete'}));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Follow-up outcome'), {target: {value: 'Needs site visit'}});
+    fireEvent.change(within(dialog).getByLabelText('Outcome notes'), {target: {value: 'Measurement required'}});
+    fireEvent.click(within(dialog).getByLabelText('Schedule next follow-up'));
+    fireEvent.change(within(dialog).getByLabelText('Next action'), {target: {value: 'Site visit'}});
+    fireEvent.change(within(dialog).getByLabelText('Follow-up date and time'), {target: {value: '2030-01-01T10:00'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Complete Follow-up'}));
+    await within(dialog).findByText('Unable to complete follow-up. Please retry.');
+    expect((within(dialog).getByLabelText('Outcome notes') as HTMLTextAreaElement).value).toBe('Measurement required');
+    expect((within(dialog).getByLabelText('Next action') as HTMLSelectElement).value).toBe('Site visit');
+    expect(screen.queryByText('Follow-up completed and customer history updated.')).toBeNull();
+  });
+});
+
+describe('follow-up schedule changes', () => {
+  it('reschedules with a reason and the displayed record version', async () => {
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Follow-ups'}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Reschedule'}));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('New follow-up date and time'), {target: {value: '2030-01-01T11:00'}});
+    fireEvent.change(within(dialog).getByLabelText('Reason for rescheduling'), {target: {value: 'Customer requested another time'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save New Schedule'}));
+    await screen.findByText('Follow-up rescheduled. Previous schedule preserved in history.');
+    const request = requests.find(request => request.url.pathname === '/api/workspace/follow-ups/81/reschedule/' && request.method === 'POST');
+    expect(request?.body.version).toBe(0);
+    expect(request?.body.reason).toBe('Customer requested another time');
+    expect(request?.body.request_id).toBeTruthy();
+  });
+  it('requires a cancellation reason and retains cancelled work', async () => {
+    onMutate = path => {if (path.endsWith('/cancel/')) followUpCancelled = true;};
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Follow-ups'}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Cancel Follow-up'}));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Confirm Cancellation'}));
+    expect(requests.some(request => request.url.pathname.endsWith('/cancel/'))).toBe(false);
+    fireEvent.change(within(dialog).getByLabelText('Reason for cancellation'), {target: {value: 'Customer postponed the work'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Confirm Cancellation'}));
+    await screen.findByText('Follow-up cancelled. History preserved.');
+    fireEvent.change(screen.getByLabelText('Follow-up status'), {target: {value: 'Cancelled'}});
+    await screen.findByText('Customer postponed the work');
+    expect(screen.queryByRole('button', {name: 'Complete'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Reschedule'})).toBeNull();
+  });
+  it('shows date-change history and keeps a failed change reason for retry', async () => {
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Follow-ups'}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Change History'}));
+    const history = screen.getByRole('dialog');
+    await within(history).findByText('Customer requested another time');
+    expect(within(history).getByText('Rescheduled')).toBeTruthy();
+    fireEvent.click(within(history).getByRole('button', {name: 'Close modal'}));
+    onMutate = () => {throw new Error('This follow-up changed. Refresh and retry.');};
+    fireEvent.click(screen.getByRole('button', {name: 'Reschedule'}));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('New follow-up date and time'), {target: {value: '2030-01-01T11:00'}});
+    fireEvent.change(within(dialog).getByLabelText('Reason for rescheduling'), {target: {value: 'Customer requested another time'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save New Schedule'}));
+    await within(dialog).findByText('This follow-up changed. Refresh and retry.');
+    expect((within(dialog).getByLabelText('Reason for rescheduling') as HTMLTextAreaElement).value).toBe('Customer requested another time');
   });
 });

@@ -73,13 +73,7 @@ export const SalesPage: React.FC = () => {
   const [sRemarks, setSRemarks] = useState('');
   const [sError, setSError] = useState('');
 
-  const scopedCustomersForPicker = useMemo(
-    () =>
-      state.customers.filter(
-        (c) => effectiveBranchId === 'all' || c.branchId === effectiveBranchId
-      ),
-    [state.customers, effectiveBranchId]
-  );
+  const scopedCustomersForPicker = state.customers;
 
   const filteredSales = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -434,9 +428,6 @@ export const SalesPage: React.FC = () => {
                 setSCustomerName(cust?.name ?? '');
                 if (cust) {
                   setSMobile(cust.mobile);
-                  if (currentPermissions.viewAllBranches) {
-                    setSBranch(cust.branchId);
-                  }
                 } else {
                   setSMobile('');
                 }
@@ -478,6 +469,7 @@ export const SalesPage: React.FC = () => {
 
           <Field label="Branch" required>
             <select
+              aria-label="Branch"
               value={sBranch}
               disabled={!currentPermissions.viewAllBranches}
               onChange={(e) => setSBranch(e.target.value)}

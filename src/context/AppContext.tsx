@@ -302,9 +302,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const getBranchName = useCallback(
     (branchId: string) => {
       if (branchId === 'all') return 'All Branches';
-      return state.branches.find((b) => b.id === branchId)?.name ?? 'Unknown Branch';
+      return state.branches.find((b) => b.id === branchId)?.name
+        ?? workspace.data?.customer_branches?.find(branch => String(branch.id) === branchId)?.name
+        ?? 'Unknown Branch';
     },
-    [state.branches]
+    [state.branches, workspace.data?.customer_branches]
   );
 
   const getHolidayStatus = useCallback(

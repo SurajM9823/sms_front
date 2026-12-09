@@ -3,6 +3,7 @@ export interface Option {id: number; name: string; status?: string; can_manage_u
 export interface Workspace {
   permissions: {manage_branches: boolean; manage_employees: boolean; view_all_branches: boolean};
   branches: Option[]; roles: Option[]; designations: Option[];
+  customer_branches?: Option[];
   employees: {id: number; name: string; user_id: number; branch_id: number; status: string}[];
 }
 export interface Directory<T> {results: T[]; count: number; page: number; page_size: number; total_pages: number}

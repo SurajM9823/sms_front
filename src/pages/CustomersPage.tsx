@@ -6,27 +6,51 @@ import {PageHeader} from '../components/ui/PageHeader';
 import {Button} from '../components/ui/Button';
 import {Modal} from '../components/ui/Modal';
 import {StatusBadge} from '../components/ui/StatusBadge';
+import {FollowUps} from '../components/FollowUps';
+import {InquiryRegistration} from '../components/InquiryRegistration';
+import {InquiryList, ActivityHistory} from '../components/CustomerHistory';
+import {CustomerTypeInput} from '../components/ui/CustomerTypeInput';
 import {inputBaseClass, textareaBaseClass} from '../components/ui/FormControls';
 import {useDirectory, Notice, message, LiveTable, ServerPagination, TextField, SelectField} from '../components/WorkspaceUI';
 
-const customerTypes = ['Homeowner', 'Contractor', 'Architect', 'Business'];
 const empty = {name: '', mobile: '', branch: '', customer_type: 'Homeowner', company: '', email: '', address: '', delivery_address: '', notes: '', status: 'Active'};
 interface CustomerRecord extends Omit<typeof empty, 'branch'> {
   id: number; branch: {id: number; name: string}; created_at: string; updated_at: string;
+  can_edit: boolean;
 }
 export function CustomersPage() {
   const workspace = useWorkspace();
+  const [tab, setTab] = useState<'customers' | 'inquiries' | 'followups'>('customers');
+  const [profileTab, setProfileTab] = useState<'overview' | 'inquiries' | 'activities' | 'followups'>('overview');
+  const [inquiryOpen, setInquiryOpen] = useState(false);
+  const [inquiryCustomer, setInquiryCustomer] = useState<CustomerRecord | null>(null);
+  const [inquiryRevision, setInquiryRevision] = useState(0);
+  const [customerTypes, setCustomerTypes] = useState<string[]>([]);
+  const [typeError, setTypeError] = useState('');
+  const [typeRevision, setTypeRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    get<{results: string[]}>('customer-types', {}, controller.signal)
+      .then(data => {if (!controller.signal.aborted) {setCustomerTypes(data.results); setTypeError('');}})
+      .catch(error => {if (!controller.signal.aborted) setTypeError(message(error));});
+    return () => controller.abort();
+  }, [typeRevision]);
+  async function createType(name: string) {
+    const created = await mutate<{name: string}>('customer-types', {name});
+    setCustomerTypes(previous => [...new Set([...previous, created.name])].sort((a, b) => a.localeCompare(b)));
+    return created.name;
+  }
   const {effectiveBranchId, selectedCustomerId, setSelectedCustomerId} = useApp();
   const [filters, setFilters] = useState({search: '', branch: 'all', status: 'all', customer_type: 'all'});
   const [page, setPage] = useState(1); const [size, setSize] = useState(15);
-  const directory = useDirectory<CustomerRecord>('customers', {...filters, branch: effectiveBranchId !== 'all' ? effectiveBranchId : filters.branch, page, page_size: size});
+  const directory = useDirectory<CustomerRecord>('customers', {...filters, page, page_size: size});
   const [draft, setDraft] = useState(empty);
   const [editing, setEditing] = useState<CustomerRecord | null>(null);
   const [viewing, setViewing] = useState<CustomerRecord | null>(null);
   const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false);
   const [error, setError] = useState(''); const [success, setSuccess] = useState('');
   const branches = workspace.data?.branches || [];
-  useEffect(() => {setPage(1);}, [effectiveBranchId]);
+  const customerBranches = workspace.data?.customer_branches || branches;
   useEffect(() => {
     if (!selectedCustomerId) return;
     const controller = new AbortController();
@@ -37,7 +61,7 @@ export function CustomersPage() {
   }, [selectedCustomerId, setSelectedCustomerId]);
   function filter(key: keyof typeof filters, value: string) {setFilters(previous => ({...previous, [key]: value})); setPage(1);}
   function add() {
-    setDraft({...empty, branch: branches.length === 1 ? String(branches[0].id) : filters.branch !== 'all' ? filters.branch : ''});
+    setDraft({...empty, branch: branches.length === 1 ? String(branches[0].id) : effectiveBranchId !== 'all' ? effectiveBranchId : branches.some(branch => String(branch.id) === filters.branch) ? filters.branch : ''});
     setEditing(null); setError(''); setSuccess(''); setOpen(true);
   }
   function edit(customer: CustomerRecord) {
@@ -45,6 +69,7 @@ export function CustomersPage() {
   }
   async function save(event: React.FormEvent) {
     event.preventDefault(); if (busy) return;
+    if (!draft.customer_type) {setError('Select a customer type or use Add custom type before saving.'); return;}
     setBusy(true); setError(''); setSuccess('');
     try {
       await mutate<CustomerRecord>(editing ? `customers/${editing.id}` : 'customers', draft, editing ? 'PATCH' : 'POST');
@@ -57,29 +82,36 @@ export function CustomersPage() {
     return <label className="block text-xs">{label}<select aria-label={label} className={inputBaseClass} value={value} onChange={event => onChange(event.target.value)}>{all && <option value="all">All</option>}{choices.map(value => <option key={value}>{value}</option>)}</select></label>;
   }
   return <div className="space-y-4">
-    <PageHeader title="Customers" description="Customer contacts and delivery details, shared across your organization." actions={<Button size="sm" disabled={!branches.length || workspace.loading} onClick={add}>Add Customer</Button>} />
+    <PageHeader title="Customers" description="Customer contacts and delivery details, shared across your organization." actions={<><Button size="sm" variant="primary" disabled={!branches.length || workspace.loading} onClick={() => {setInquiryCustomer(null); setInquiryOpen(true);}}>Record Inquiry</Button><Button size="sm" disabled={!branches.length || workspace.loading} onClick={add}>Add Customer</Button></>} />
     <Notice error={workspace.error} />
+    {typeError && <div><Notice error={`Unable to load customer types: ${typeError}`} /><Button size="sm" variant="secondary" onClick={() => setTypeRevision(value => value + 1)}>Retry customer types</Button></div>}
     {!open && <Notice error={error} />}
     {success && <p role="status" className="p-3 rounded bg-green-50 text-green-800">{success}</p>}
     {!workspace.loading && !branches.length && !workspace.error && <p className="text-sm text-slate-600">Create a branch before adding customers.</p>}
+    <div className="flex gap-2"><Button variant={tab === 'customers' ? 'primary' : 'secondary'} onClick={() => setTab('customers')}>Customer directory</Button><Button variant={tab === 'inquiries' ? 'primary' : 'secondary'} onClick={() => setTab('inquiries')}>Inquiries</Button><Button variant={tab === 'followups' ? 'primary' : 'secondary'} onClick={() => setTab('followups')}>Follow-ups</Button></div>
+    {tab === 'followups' && <FollowUps />}
+    {tab === 'inquiries' && <InquiryList revision={inquiryRevision} />}
+    {tab === 'customers' && <>
     <div className="flex flex-wrap gap-3 items-end">
       <TextField label="Search customers" value={filters.search} onChange={value => filter('search', value)} />
-      {branches.length > 1 && effectiveBranchId === 'all' && <SelectField label="Branch" value={filters.branch} onChange={value => filter('branch', value)} options={branches} />}
+      {customerBranches.length > 1 && <SelectField label="Customer branch" value={filters.branch} onChange={value => filter('branch', value)} options={customerBranches} />}
       {choice('Customer type', filters.customer_type, value => filter('customer_type', value), customerTypes, true)}
       {choice('Status', filters.status, value => filter('status', value), ['Active', 'Inactive'], true)}
       <Button size="sm" variant="secondary" onClick={() => {setFilters({search: '', branch: 'all', status: 'all', customer_type: 'all'}); setPage(1);}}>Clear filters</Button>
       <Button size="sm" variant="secondary" onClick={directory.reload}>Refresh</Button>
     </div>
     <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[
-      {label: 'Customer', cell: customer => <><button type="button" className="font-medium text-blue-900 hover:underline text-left" onClick={() => setViewing(customer)}>{customer.name}</button>{customer.company && <div className="text-xs text-slate-500">{customer.company}</div>}</>},
+      {label: 'Customer', cell: customer => <><button type="button" className="font-medium text-blue-900 hover:underline text-left" onClick={() => {setProfileTab('overview'); setViewing(customer);}}>{customer.name}</button>{customer.company && <div className="text-xs text-slate-500">{customer.company}</div>}</>},
       {label: 'Mobile', cell: customer => <a href={`tel:+977${customer.mobile}`} className="tabular-nums">{customer.mobile}</a>},
       {label: 'Type', cell: customer => customer.customer_type},
       {label: 'Address', cell: customer => customer.address || '-'},
       {label: 'Branch', cell: customer => customer.branch.name},
       {label: 'Status', cell: customer => <StatusBadge status={customer.status} />},
-      {label: 'Actions', cell: customer => <div className="flex gap-1"><Button size="sm" variant="ghost" onClick={() => setViewing(customer)}>View</Button><Button size="sm" variant="ghost" onClick={() => edit(customer)}>Edit</Button></div>},
+      {label: 'Actions', cell: customer => <div className="flex gap-1"><Button size="sm" variant="ghost" onClick={() => {setProfileTab('overview'); setViewing(customer);}}>View</Button>{customer.can_edit && <Button size="sm" variant="ghost" onClick={() => edit(customer)}>Edit</Button>}</div>},
     ]} />
     <ServerPagination data={directory.data} setPage={setPage} setSize={value => {setSize(value); setPage(1);}} />
+    </>}
+    <InquiryRegistration open={inquiryOpen} customer={inquiryCustomer} defaultBranch={branches.length === 1 ? String(branches[0].id) : effectiveBranchId !== 'all' ? effectiveBranchId : ''} types={customerTypes} createType={createType} onClose={() => setInquiryOpen(false)} onSaved={() => {setInquiryOpen(false); setSuccess('Inquiry and initial interaction saved successfully.'); setInquiryRevision(value => value + 1); directory.reload(); window.dispatchEvent(new Event('customers-updated'));}} />
     <Modal open={open} onClose={() => !busy && setOpen(false)} title={editing ? 'Edit Customer' : 'Add Customer'} maxWidthClass="max-w-2xl">
       <form onSubmit={save} className="space-y-4">
         <Notice error={error} />
@@ -88,7 +120,7 @@ export function CustomersPage() {
           <TextField label="Customer name" required value={draft.name} onChange={value => set('name', value)} />
           <TextField label="Mobile number" type="tel" required value={draft.mobile} onChange={value => set('mobile', value)} />
           <SelectField label="Branch" value={draft.branch} onChange={value => set('branch', value)} options={branches} all={false} />
-          {choice('Customer type', draft.customer_type, value => set('customer_type', value), customerTypes)}
+          <CustomerTypeInput value={draft.customer_type} options={customerTypes} onChange={value => set('customer_type', value)} onCreate={createType} />
           <TextField label="Company / business (optional)" value={draft.company} onChange={value => set('company', value)} />
           <TextField label="Email (optional)" type="email" value={draft.email} onChange={value => set('email', value)} />
           <div className="sm:col-span-2"><TextField label="Contact / billing address (optional)" value={draft.address} onChange={value => set('address', value)} /></div>
@@ -100,8 +132,8 @@ export function CustomersPage() {
         <div className="flex gap-2"><Button type="submit" disabled={busy}>{busy ? 'Saving...' : editing ? 'Save Changes' : 'Add Customer'}</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button></div>
       </form>
     </Modal>
-    <Modal open={!!viewing} onClose={() => setViewing(null)} title={viewing?.name || 'Customer details'}>
-      {viewing && <div className="space-y-4"><dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">{Object.entries({'Mobile': viewing.mobile, 'Customer type': viewing.customer_type, Company: viewing.company, Email: viewing.email, Branch: viewing.branch.name, Status: viewing.status, 'Contact / billing address': viewing.address, 'Delivery / site address': viewing.delivery_address, Notes: viewing.notes, 'Created': new Date(viewing.created_at).toLocaleDateString()}).map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="text-sm whitespace-pre-wrap break-words">{value || '-'}</dd></div>)}</dl><Button size="sm" onClick={() => edit(viewing)}>Edit Customer</Button></div>}
+    <Modal open={!!viewing} onClose={() => setViewing(null)} title={viewing?.name || 'Customer details'} maxWidthClass="max-w-3xl">
+      {viewing && <div className="space-y-4"><div className="flex gap-2 flex-wrap">{(['overview', 'inquiries', 'activities', 'followups'] as const).map(value => <Button key={value} size="sm" variant={profileTab === value ? 'primary' : 'secondary'} onClick={() => setProfileTab(value)}>{value === 'overview' ? 'Overview' : value === 'inquiries' ? 'Inquiries' : value === 'followups' ? 'Follow-ups' : 'Activity History'}</Button>)}<Button size="sm" onClick={() => {setInquiryCustomer(viewing); setViewing(null); setInquiryOpen(true);}}>Record Inquiry</Button></div>{profileTab === 'inquiries' && <InquiryList customerId={viewing.id} />}{profileTab === 'followups' && <FollowUps customerId={viewing.id} />}{profileTab === 'activities' && <ActivityHistory customerId={viewing.id} />}{profileTab === 'overview' && <><dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">{Object.entries({'Mobile': viewing.mobile, 'Customer type': viewing.customer_type, Company: viewing.company, Email: viewing.email, Branch: viewing.branch.name, Status: viewing.status, 'Contact / billing address': viewing.address, 'Delivery / site address': viewing.delivery_address, Notes: viewing.notes, 'Created': new Date(viewing.created_at).toLocaleDateString()}).map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="text-sm whitespace-pre-wrap break-words">{value || '-'}</dd></div>)}</dl>{viewing.can_edit ? <Button size="sm" onClick={() => edit(viewing)}>Edit Customer</Button> : <p className="text-xs text-slate-500">Shared customer. Contact the registering branch or organization owner to update these details.</p>}</>}</div>}
     </Modal>
   </div>;
 }
