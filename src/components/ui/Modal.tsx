@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -20,10 +20,14 @@ export const Modal: React.FC<ModalProps> = ({
   footer,
   maxWidthClass = 'max-w-lg',
 }) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        const dialogs = document.querySelectorAll('[role="dialog"]');
+        if (dialogs[dialogs.length - 1] === dialogRef.current) onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -39,6 +43,7 @@ export const Modal: React.FC<ModalProps> = ({
         aria-hidden="true"
       />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         className={`relative z-10 w-full ${maxWidthClass} bg-white border border-slate-200 rounded-[8px] shadow-xl flex flex-col max-h-[90vh]`}

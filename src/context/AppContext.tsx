@@ -92,14 +92,6 @@ interface AppContextValue {
   updateInquiryStatus: (visitId: string, status: InquiryStatus) => void;
   deleteVisit: (id: string) => void;
 
-  // Sales
-  addSale: (data: Omit<SaleRecord, 'id' | 'smsLogId' | 'smsStatus'>) => {
-    sale: SaleRecord;
-    smsLog?: SmsLog;
-  };
-  updateSale: (id: string, data: Partial<SaleRecord>) => void;
-  deleteSale: (id: string) => void;
-
   // Employees & Reports
   addEmployee: (data: Omit<Employee, 'id'>, loginInput?: EmployeeLoginInput) => Employee;
   updateEmployee: (
@@ -159,7 +151,7 @@ function loadInitialState(user: AuthUser): AppDataState {
     email: user.email, role: (user.role?.name || user.user_type) as UserRole,
     branchId: user.branch ? String(user.branch.id) : 'all', status: 'Active',
   };
-  const applyIdentity = (data: AppDataState): AppDataState => ({...data,
+  const applyIdentity = (data: AppDataState): AppDataState => ({...data, sales: [],
     users: [identity], activeUserId: identity.id,
     company: {name: user.organization?.name || 'SMS Workspace', address: user.organization?.address || '', contactNumber: user.organization?.phone || ''},
     branches: user.branch ? [{id: String(user.branch.id), name: user.branch.name,
@@ -289,6 +281,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     void refresh();
     window.addEventListener('customers-updated', refresh);
     return () => {controller.abort(); window.removeEventListener('customers-updated', refresh);};
+  }, [navIntent.section, pushToast]);
+
+  useEffect(() => {
+    if (!['dashboard', 'reports', 'sales', 'customers'].includes(navIntent.section)) return;
+    const controller = new AbortController();
+    type SavedSale = {id: number; date: string; reference: string; amount: string; notes: string; branch: {id: number}; customer: {id: number; name: string; mobile: string}; recorded_by: string};
+    const refresh = async () => {
+      setState(previous => ({...previous, sales: []}));
+      try {
+        const sales: SaleRecord[] = []; let page = 1; let pages = 1;
+        do {
+          const result = await get<Directory<SavedSale>>('sales', {page, page_size: 100}, controller.signal);
+          sales.push(...result.results.map(row => ({id: String(row.id), date: row.date, referenceNumber: row.reference,
+            customerId: String(row.customer.id), customerName: row.customer.name, mobile: row.customer.mobile,
+            amount: Number(row.amount), branchId: String(row.branch.id), remarks: row.notes, recordedBy: row.recorded_by, smsStatus: 'Skipped' as const})));
+          pages = result.total_pages; page += 1;
+        } while (page <= pages && !controller.signal.aborted);
+        if (!controller.signal.aborted) setState(previous => ({...previous, sales}));
+      } catch (error) {
+        if (!controller.signal.aborted) pushToast('Unable to load saved sales', 'error', error instanceof Error ? error.message : 'Please retry.');
+      }
+    };
+    void refresh(); window.addEventListener('sales-updated', refresh);
+    return () => {controller.abort(); window.removeEventListener('sales-updated', refresh);};
   }, [navIntent.section, pushToast]);
 
   const navigate = useCallback(
@@ -606,91 +622,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   // Sales + Sales SMS automation
-  const addSale = useCallback(
-    (data: Omit<SaleRecord, 'id' | 'smsLogId' | 'smsStatus'>) => {
-      const rule = state.automations.find((a) => a.key === 'sales_sms');
-      const tpl = rule ? state.templates.find((t) => t.id === rule.templateId) : undefined;
-      let smsLog: SmsLog | undefined;
-
-      if (rule?.enabled && tpl && tpl.enabled && data.mobile.trim()) {
-        const msg = renderSmsTemplate(tpl.content, {
-          customer_name: data.customerName,
-          company_name: state.company.name,
-          branch_name: getBranchName(data.branchId),
-          date: formatDateShort(data.date),
-          amount: formatNPR(data.amount),
-          reference_number: data.referenceNumber,
-        });
-        smsLog = buildSimulatedSmsLog({
-          recipientName: data.customerName,
-          recipientId: data.customerId,
-          mobile: data.mobile,
-          type: 'Sales',
-          branchId: data.branchId,
-          message: msg,
-        });
-      }
-
-      const sale: SaleRecord = {
-        ...data,
-        id: generateId('sal'),
-        smsLogId: smsLog?.id,
-        smsStatus: smsLog ? smsLog.status : 'Skipped',
-      };
-
-      setState((prev) => ({
-        ...prev,
-        sales: [sale, ...prev.sales],
-        smsLogs: smsLog ? [smsLog, ...prev.smsLogs] : prev.smsLogs,
-      }));
-
-      if (smsLog?.status === 'Failed (Demo)') {
-        pushToast('Sale saved, but Sales SMS failed (Demo)', 'warning', data.referenceNumber);
-      } else if (smsLog) {
-        pushToast(
-          'Sale recorded & Sales SMS sent (Demo)',
-          'success',
-          `${data.referenceNumber} · ${formatNPR(data.amount)}`
-        );
-      } else {
-        pushToast(
-          'Sale recorded',
-          'success',
-          `${data.referenceNumber} · ${formatNPR(data.amount)}`
-        );
-      }
-
-      return { sale, smsLog };
-    },
-    [
-      state.automations,
-      state.templates,
-      state.company.name,
-      getBranchName,
-      buildSimulatedSmsLog,
-      pushToast,
-    ]
-  );
-
-  const updateSale = useCallback(
-    (id: string, data: Partial<SaleRecord>) => {
-      setState((prev) => ({
-        ...prev,
-        sales: prev.sales.map((s) => (s.id === id ? { ...s, ...data } : s)),
-      }));
-      pushToast('Sale updated', 'success');
-    },
-    [pushToast]
-  );
-
-  const deleteSale = useCallback(
-    (id: string) => {
-      setState((prev) => ({ ...prev, sales: prev.sales.filter((s) => s.id !== id) }));
-      pushToast('Sale record deleted', 'info');
-    },
-    [pushToast]
-  );
-
   // Employees & User Linking
   const addEmployee = useCallback(
     (data: Omit<Employee, 'id'>, loginInput?: EmployeeLoginInput): Employee => {
@@ -1411,9 +1342,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addVisit,
     updateInquiryStatus,
     deleteVisit,
-    addSale,
-    updateSale,
-    deleteSale,
     addEmployee,
     updateEmployee,
     toggleEmployeeStatus,

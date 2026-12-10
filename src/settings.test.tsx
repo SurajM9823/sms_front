@@ -23,6 +23,7 @@ beforeEach(() => {
     requests.push({path, method, body});
     if (path === '/api/auth/me/') return json({user});
     if (path === '/api/auth/csrf/') return json({csrfToken: 'csrf-token'});
+    if (path === '/api/workspace/sales/') return json({results: [], count: 0, page: 1, page_size: 100, total_pages: 1});
     if (path === '/api/workspace/bootstrap/') return json({permissions: {manage_branches: true, manage_employees: true, view_all_branches: true}, branches: [], employees: [], roles: [], designations: []});
     if (path === '/api/workspace/sms/settings/') {
       if (method === 'PATCH') config = {...config, sender_id: body.sender_id, enabled: body.enabled, has_token: body.clear_token ? false : config.has_token || !!body.token};

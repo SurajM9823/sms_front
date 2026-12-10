@@ -121,8 +121,8 @@ function FollowUpHistory({row, onClose}: {row: FollowUpRow; onClose: () => void}
   </Modal>;
 }
 
-export function FollowUps({customerId}: {customerId?: number}) {
-  const [filters, setFilters] = useState({status: 'Pending', priority: 'all', search: '', from: '', to: ''});
+export function FollowUps({customerId, initialStatus = 'Pending'}: {customerId?: number; initialStatus?: 'Pending' | 'Overdue'}) {
+  const [filters, setFilters] = useState({status: initialStatus as string, priority: 'all', search: '', from: '', to: ''});
   const [page, setPage] = useState(1); const [size, setSize] = useState(15);
   const [completing, setCompleting] = useState<FollowUpRow | null>(null); const [success, setSuccess] = useState('');
   const [changing, setChanging] = useState<{row: FollowUpRow; kind: 'reschedule' | 'cancel'} | null>(null);

@@ -17,6 +17,10 @@ let onMutate: (path: string, body: Record<string, unknown>) => void;
 let followUpCompleted = false;
 let followUpCancelled = false;
 let inquiryStage = 'New Inquiry';
+let saleRecorded = false;
+let interactionRecorded = false;
+let overviewFails = false;
+let overviewHasFinalized = true;
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}});
 function directory<T>(results: T[], url: URL) {
   const size = Number(url.searchParams.get('page_size') || 15), page = Number(url.searchParams.get('page') || 1);
@@ -30,6 +34,9 @@ beforeEach(() => {
   followUpCompleted = false;
   followUpCancelled = false;
   inquiryStage = 'New Inquiry';
+  saleRecorded = false;
+  interactionRecorded = false;
+  overviewFails = false; overviewHasFinalized = true;
   vi.stubGlobal('fetch', vi.fn(async (input: string, options?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost'); const method = options?.method || 'GET';
     const body = options?.body ? JSON.parse(String(options.body)) : {};
@@ -37,6 +44,16 @@ beforeEach(() => {
     if (url.pathname === '/api/auth/me/') return json({user});
     if (url.pathname === '/api/auth/csrf/') return json({csrfToken: 'token'});
     if (url.pathname === '/api/workspace/bootstrap/') return json(workspace);
+    if (url.pathname === '/api/workspace/crm/overview/') return overviewFails ? json({error: 'Unable to load the CRM overview. Please retry.'}, 503) : json({
+      period: {from: url.searchParams.get('from'), to: url.searchParams.get('to')}, branch: null, generated_at: '2026-12-09T00:00:00Z',
+      customers_registered: 3, inquiries_registered: 5, stages: [{stage: 'Won', count: overviewHasFinalized ? 2 : 0}, {stage: 'Lost', count: overviewHasFinalized ? 1 : 0}, {stage: 'Contacted', count: 2}],
+      conversion: {won: overviewHasFinalized ? 2 : 0, lost: overviewHasFinalized ? 1 : 0, eligible: overviewHasFinalized ? 3 : 0, rate: overviewHasFinalized ? '66.7' : null},
+      sales: {count: 2, total: '15000.50'}, follow_ups: {pending: 4, overdue: 1, upcoming: [], oldest_overdue: []}, recent_sales: [], recent_activities: [],
+    });
+    if (url.pathname === '/api/workspace/customers/41/' && method === 'GET') return json({id: 41, name: 'Sita Home', mobile: '9800000001', branch: {id: 1, name: branch.name}, customer_type: 'Homeowner', company: '', email: '', address: 'Kathmandu', delivery_address: 'New building', notes: '', status: 'Active', created_at: '2026-12-08T00:00:00Z', updated_at: '2026-12-08T00:00:00Z', can_edit: true});
+    if (url.pathname === '/api/workspace/sales/' && method === 'GET') return json(directory(saleRecorded ? [
+      {id: 111, customer: {id: 41, name: 'Sita Home', mobile: '9800000001'}, inquiry: {id: 71, status: 'Won', requirements: 'Bathroom tiles'}, branch: {id: 1, name: branch.name}, employee: {id: 11, name: 'Real Teacher'}, date: '2026-12-09', reference: 'INV-111', amount: '5000.00', notes: 'Bathroom tiles purchase', recorded_by: 'Actual Admin', created_at: '2026-12-09T00:00:00Z'},
+    ] : [], url));
     if (url.pathname === '/api/workspace/follow-ups/' && method === 'GET') return json(directory([
       {id: 81, inquiry_id: 71, customer_id: 41, customer_name: 'Sita Home', customer_mobile: '9800000001', branch: {id: 1, name: branch.name},
        action: 'Call', due_at: '2020-01-01T00:00:00Z', priority: 'High', notes: 'Discuss tiles', assigned_employee: {id: 11, name: 'Real Teacher'},
@@ -48,13 +65,14 @@ beforeEach(() => {
       {id: 91, kind: 'Rescheduled', old_due_at: '2020-01-01T00:00:00Z', new_due_at: '2030-01-01T00:00:00Z', old_status: 'Pending', new_status: 'Pending', reason: 'Customer requested another time', changed_by: 'Actual Admin', changed_at: '2026-12-09T00:00:00Z'},
     ], url));
     if (url.pathname === '/api/workspace/inquiries/' && method === 'GET') return json(directory([
-      {id: 71, can_schedule: inquiryStage !== 'Lost', can_update_stage: user.user_type === 'organization_owner', version: 0, loss_reason: inquiryStage === 'Lost' ? 'Price too high' : '', pending_follow_up_count: 2, customer_id: 41, customer_name: 'Sita Home', customer_mobile: '9800000001', branch: {id: 1, name: branch.name}, source: 'Phone inquiry', requirements: 'Bathroom tiles', interested_in: 'Tiles', status: inquiryStage, registered_by: 'Actual Admin', assigned_employee: {id: 11, name: 'Real Teacher'}, estimated_value: '5000.00', next_follow_up: null, created_at: '2026-12-09T00:00:00Z'},
+      {id: 71, can_record_sale: true, sales_count: saleRecorded ? 1 : 0, sales_total: saleRecorded ? '5000.00' : '0.00', can_schedule: inquiryStage !== 'Lost', can_update_stage: user.user_type === 'organization_owner' && inquiryStage !== 'Won', version: 0, loss_reason: inquiryStage === 'Lost' ? 'Price too high' : '', pending_follow_up_count: 2, customer_id: 41, customer_name: 'Sita Home', customer_mobile: '9800000001', branch: {id: 1, name: branch.name}, source: 'Phone inquiry', requirements: 'Bathroom tiles', interested_in: 'Tiles', status: inquiryStage, registered_by: 'Actual Admin', assigned_employee: {id: 11, name: 'Real Teacher'}, estimated_value: '5000.00', next_follow_up: null, created_at: '2026-12-09T00:00:00Z'},
     ], url));
     if (url.pathname === '/api/workspace/inquiries/71/stage-history/' && method === 'GET') return json(directory([
       {id: 101, from_stage: 'New Inquiry', to_stage: 'Contacted', reason: 'Customer requirements discussed', loss_reason: '', changed_by: 'Actual Admin', changed_at: '2026-12-09T00:00:00Z'},
     ], url));
     if (url.pathname.endsWith('/activities/') && method === 'GET') return json(directory([
       {id: 72, inquiry_id: 71, activity_type: 'Phone call', notes: 'Bathroom tiles', branch: {id: 1, name: branch.name}, recorded_by: 'Actual Admin', occurred_at: '2026-12-09T00:00:00Z'},
+      ...(interactionRecorded ? [{id: 121, inquiry_id: null, activity_type: 'Meeting', notes: 'Discussed delivery timing', branch: {id: 1, name: branch.name}, recorded_by: 'Actual Admin', occurred_at: '2026-12-09T00:00:00Z', created_at: '2026-12-09T00:00:00Z', is_initial: false}] : []),
     ], url));
     if (url.pathname === '/api/workspace/customer-types/' && method === 'GET') return json({results: ['Homeowner', 'Contractor', 'Architect', 'Interior Designer', 'Builder / Developer', 'Dealer / Retailer', 'Business']});
     if (url.pathname === '/api/workspace/customers/' && method === 'GET') return json(directory([
@@ -272,14 +290,14 @@ it('reuses another branch customer in Sales while retaining the sale branch', as
   workspace.branches = [workspace.branches[1]];
   workspace.permissions = {manage_branches: false, manage_employees: false, view_all_branches: false};
   await navigate('Sales', 'Sales');
-  fireEvent.click(screen.getAllByRole('button', {name: 'Add Sale'})[0]);
+  fireEvent.click(screen.getByRole('button', {name: 'Record Sale'}));
   const dialog = screen.getByRole('dialog');
-  const search = within(dialog).getByPlaceholderText('Search customer by name or 10-digit mobile...');
+  const search = within(dialog).getByLabelText('Find sale customer');
   fireEvent.focus(search);
   const choice = await within(dialog).findByRole('button', {name: /Sita Home/});
-  expect(choice.textContent).toContain('Actual campus');
+  expect(choice.textContent).toContain('9800000001');
   fireEvent.click(choice);
-  expect((within(dialog).getByLabelText('Branch') as HTMLSelectElement).value).toBe('2');
+  expect((within(dialog).getByLabelText('Selling branch') as HTMLSelectElement).value).toBe('2');
 });
 
 describe('inquiry registration and history', () => {
@@ -329,8 +347,8 @@ describe('inquiry registration and history', () => {
     await within(dialog).findByText(/Registered by Actual Admin/);
     expect(within(dialog).getByText('Phone inquiry')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', {name: 'Activity History'}));
-    await within(dialog).findByText('Phone call');
-    expect(within(dialog).queryByText('Showroom visit')).toBeNull();
+    await within(dialog).findByRole('cell', {name: /Phone call/});
+    expect(within(dialog).queryByRole('cell', {name: /Showroom visit/})).toBeNull();
   });
 });
 
@@ -485,5 +503,190 @@ describe('inquiry progress and loss tracking', () => {
     fireEvent.click(within(dialog).getByRole('button', {name: 'Save Stage'}));
     await within(dialog).findByText('This inquiry changed. Refresh and retry.');
     expect((within(dialog).getByLabelText('Reason / progress notes') as HTMLTextAreaElement).value).toBe('Customer postponed construction');
+  });
+});
+
+describe('customer inquiry sales connection', () => {
+  it('records a linked sale from an inquiry and shows the conversion and linked purchases', async () => {
+    onMutate = path => {if (path.endsWith('/sales/')) {saleRecorded = true; inquiryStage = 'Won';}};
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Inquiries'}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Record Sale'}));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Sita Home')).toBeTruthy();
+    expect(within(dialog).getByText(/Linked inquiry #71/)).toBeTruthy();
+    expect(within(dialog).queryByLabelText('Related inquiry')).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText('Selling branch'), {target: {value: '1'}});
+    fireEvent.change(within(dialog).getByLabelText('External invoice / reference'), {target: {value: 'INV-111'}});
+    fireEvent.change(within(dialog).getByLabelText('Sale amount NPR'), {target: {value: '5000.00'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Sale'}));
+    await screen.findByText('Sale saved. Linked inquiry is Won. Review any remaining follow-ups.');
+    const request = requests.find(request => request.url.pathname === '/api/workspace/sales/' && request.method === 'POST');
+    expect(request?.body.customer).toBe(41);
+    expect(request?.body.inquiry).toBe('71');
+    expect(request?.body.request_id).toBeTruthy();
+    await screen.findByText(/#71.*Won/);
+    expect(screen.queryByRole('button', {name: 'Update Stage'})).toBeNull();
+    fireEvent.click(screen.getByRole('button', {name: 'Linked Sales'}));
+    await within(screen.getByRole('dialog')).findByText('INV-111');
+  });
+  it('records an explicitly selected direct purchase from the customer profile', async () => {
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'View'}));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Record Sale'}));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(await within(dialog).findByLabelText('Related inquiry'), {target: {value: 'direct'}});
+    fireEvent.change(within(dialog).getByLabelText('Selling branch'), {target: {value: '1'}});
+    fireEvent.change(within(dialog).getByLabelText('External invoice / reference'), {target: {value: 'INV-DIRECT'}});
+    fireEvent.change(within(dialog).getByLabelText('Sale amount NPR'), {target: {value: '2000'}});
+    await waitFor(() => expect((within(dialog).getByRole('button', {name: 'Save Sale'}) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Sale'}));
+    await screen.findByText('Direct sale saved.');
+    const request = requests.find(request => request.url.pathname === '/api/workspace/sales/' && request.method === 'POST');
+    expect(request?.body.customer).toBe(41);
+    expect(request?.body.inquiry).toBeNull();
+  });
+  it('keeps sale fields after failure and reuses the request reference on retry', async () => {
+    onMutate = () => {throw new Error('This invoice reference is already recorded.');};
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Inquiries'}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Record Sale'}));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Selling branch'), {target: {value: '1'}});
+    fireEvent.change(within(dialog).getByLabelText('External invoice / reference'), {target: {value: 'INV-DUPLICATE'}});
+    fireEvent.change(within(dialog).getByLabelText('Sale amount NPR'), {target: {value: '2000'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Sale'}));
+    await within(dialog).findByText('This invoice reference is already recorded.');
+    expect((within(dialog).getByLabelText('External invoice / reference') as HTMLInputElement).value).toBe('INV-DUPLICATE');
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Sale'}));
+    await waitFor(() => expect(requests.filter(request => request.url.pathname === '/api/workspace/sales/' && request.method === 'POST').length).toBe(2));
+    const attempts = requests.filter(request => request.url.pathname === '/api/workspace/sales/' && request.method === 'POST');
+    expect(attempts[0].body.request_id).toBe(attempts[1].body.request_id);
+  });
+  it('shows saved sales and opens the linked customer inquiry from Sales', async () => {
+    saleRecorded = true; inquiryStage = 'Won';
+    await navigate('Sales', 'Sales');
+    await screen.findByText('INV-111');
+    fireEvent.click(screen.getByRole('button', {name: /#71.*Won/}));
+    await screen.findByRole('heading', {name: 'Customers'});
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText(/#71.*Won/);
+    expect(requests.some(request => request.url.pathname === '/api/workspace/inquiries/' && request.url.searchParams.get('customer') === '41')).toBe(true);
+  });
+});
+
+describe('customer interaction logging', () => {
+  async function openInteraction() {
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'View'}));
+    const profile = screen.getByRole('dialog');
+    fireEvent.click(within(profile).getByRole('button', {name: 'Activity History'}));
+    fireEvent.click(await within(profile).findByRole('button', {name: 'Record Interaction'}));
+    const dialogs = screen.getAllByRole('dialog');
+    return {profile, dialog: dialogs[dialogs.length - 1]};
+  }
+  it('records a later interaction against the existing inquiry without registering again', async () => {
+    const {profile, dialog} = await openInteraction();
+    fireEvent.change(within(dialog).getByLabelText('Recording branch'), {target: {value: '1'}});
+    fireEvent.change(within(dialog).getByLabelText('Interaction type'), {target: {value: 'Phone call'}});
+    await within(dialog).findByRole('option', {name: /#71/});
+    fireEvent.change(within(dialog).getByLabelText('Related inquiry (optional)'), {target: {value: '71'}});
+    fireEvent.change(within(dialog).getByLabelText('Interaction notes / outcome'), {target: {value: 'Discussed delivery timing'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Interaction'}));
+    await within(profile).findByText('Interaction recorded in customer history.');
+    const saved = requests.find(request => request.url.pathname === '/api/workspace/customers/41/activities/' && request.method === 'POST');
+    expect(saved?.body.inquiry).toBe('71');
+    expect(saved?.body.activity_type).toBe('Phone call');
+    expect(saved?.body.request_id).toBeTruthy();
+    expect(requests.some(request => request.url.pathname === '/api/workspace/inquiries/' && request.method === 'POST')).toBe(false);
+  });
+  it('shows a general customer interaction without labelling it as a purchase', async () => {
+    onMutate = path => {if (path.endsWith('/activities/')) interactionRecorded = true;};
+    const {profile, dialog} = await openInteraction();
+    fireEvent.change(within(dialog).getByLabelText('Recording branch'), {target: {value: '1'}});
+    fireEvent.change(within(dialog).getByLabelText('Interaction type'), {target: {value: 'Meeting'}});
+    fireEvent.change(within(dialog).getByLabelText('Interaction notes / outcome'), {target: {value: 'Discussed delivery timing'}});
+    await waitFor(() => expect((within(dialog).getByRole('button', {name: 'Save Interaction'}) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Interaction'}));
+    await within(profile).findByText('Interaction recorded in customer history.');
+    await within(profile).findByText('Discussed delivery timing');
+    expect(within(profile).getByText(/General customer interaction/)).toBeTruthy();
+    expect(within(profile).queryByText('Direct purchase')).toBeNull();
+    expect(requests.find(request => request.url.pathname.endsWith('/activities/') && request.method === 'POST')?.body.inquiry).toBeNull();
+  });
+  it('preserves interaction notes and request reference on failure', async () => {
+    onMutate = () => {throw new Error('The interaction cannot be in the future.');};
+    const {dialog} = await openInteraction();
+    fireEvent.change(within(dialog).getByLabelText('Recording branch'), {target: {value: '1'}});
+    fireEvent.change(within(dialog).getByLabelText('Interaction type'), {target: {value: 'Site visit'}});
+    fireEvent.change(within(dialog).getByLabelText('Interaction notes / outcome'), {target: {value: 'Measured the bathroom'}});
+    await waitFor(() => expect((within(dialog).getByRole('button', {name: 'Save Interaction'}) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Interaction'}));
+    await within(dialog).findByText('The interaction cannot be in the future.');
+    expect((within(dialog).getByLabelText('Interaction notes / outcome') as HTMLTextAreaElement).value).toBe('Measured the bathroom');
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Save Interaction'}));
+    await waitFor(() => expect(requests.filter(request => request.url.pathname.endsWith('/activities/') && request.method === 'POST').length).toBe(2));
+    const attempts = requests.filter(request => request.url.pathname.endsWith('/activities/') && request.method === 'POST');
+    expect(attempts[0].body.request_id).toBe(attempts[1].body.request_id);
+  });
+  it('filters activity history by type and notes', async () => {
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'View'}));
+    const profile = screen.getByRole('dialog');
+    fireEvent.click(within(profile).getByRole('button', {name: 'Activity History'}));
+    fireEvent.change(await within(profile).findByLabelText('Activity type filter'), {target: {value: 'Phone call'}});
+    fireEvent.change(within(profile).getByLabelText('Search activity notes'), {target: {value: 'Bathroom'}});
+    await waitFor(() => expect(requests.some(request => request.url.pathname.endsWith('/activities/') && request.url.searchParams.get('type') === 'Phone call' && request.url.searchParams.get('search') === 'Bathroom')).toBe(true));
+  });
+  it('closes only the interaction form on Escape and keeps the profile open', async () => {
+    const {profile} = await openInteraction();
+    expect(screen.getAllByRole('dialog').length).toBe(2);
+    fireEvent.keyDown(window, {key: 'Escape'});
+    expect(screen.getAllByRole('dialog').length).toBe(1);
+    expect(within(profile).getByRole('button', {name: 'Record Interaction'})).toBeTruthy();
+  });
+});
+
+describe('live CRM overview', () => {
+  it('shows saved summary values and separates finalized conversion from pending work', async () => {
+    render(<App />);
+    await screen.findByText('66.7%');
+    expect(within(screen.getByRole('button', {name: /New customer registrations/})).getByText('3')).toBeTruthy();
+    expect(within(screen.getByRole('button', {name: /Recorded sales value/})).getByText('NPR 15000.50')).toBeTruthy();
+    expect(screen.getByRole('button', {name: 'Pending work: 4'})).toBeTruthy();
+    expect(screen.getByRole('button', {name: 'Overdue work: 1'})).toBeTruthy();
+    expect(screen.getByText(/Outstanding follow-ups now/)).toBeTruthy();
+    expect(screen.queryByText('Sent (Demo)')).toBeNull();
+  });
+  it('filters the overview and opens overdue work directly', async () => {
+    render(<App />);
+    await screen.findByText('66.7%');
+    fireEvent.change(screen.getByLabelText('CRM branch'), {target: {value: '2'}});
+    fireEvent.change(screen.getByLabelText('Overview from'), {target: {value: '2026-01-01'}});
+    await waitFor(() => expect(requests.some(request => request.url.pathname === '/api/workspace/crm/overview/' && request.url.searchParams.get('branch') === '2' && request.url.searchParams.get('from') === '2026-01-01')).toBe(true));
+    fireEvent.click(await screen.findByRole('button', {name: 'Overdue work: 1'}));
+    await screen.findByRole('heading', {name: 'Customers'});
+    await waitFor(() => expect(requests.some(request => request.url.pathname === '/api/workspace/follow-ups/' && request.url.searchParams.get('status') === 'Overdue')).toBe(true));
+    expect((screen.getByLabelText('Follow-up status') as HTMLSelectElement).value).toBe('Overdue');
+  });
+  it('shows N/A when there are no finalized inquiries', async () => {
+    overviewHasFinalized = false;
+    render(<App />);
+    await screen.findByText('N/A');
+    expect(screen.queryByText('0.0%')).toBeNull();
+  });
+  it('clears stale figures on failure and recovers with retry', async () => {
+    render(<App />);
+    await screen.findByText('66.7%');
+    overviewFails = true;
+    fireEvent.click(screen.getByRole('button', {name: 'Refresh overview'}));
+    await screen.findByText('Unable to load the CRM overview. Please retry.');
+    expect(screen.queryByRole('button', {name: /Recorded sales value/})).toBeNull();
+    overviewFails = false;
+    fireEvent.click(screen.getByRole('button', {name: 'Retry overview'}));
+    await screen.findByText('66.7%');
+    fireEvent.change(screen.getByLabelText('Overview from'), {target: {value: ''}});
+    await screen.findByText('Choose both overview dates.');
+    expect(screen.queryByText('66.7%')).toBeNull();
   });
 });

@@ -5,7 +5,7 @@ import {Modal} from './ui/Modal';
 import {inputBaseClass, textareaBaseClass} from './ui/FormControls';
 import {Notice, message, useDirectory, LiveTable, ServerPagination} from './WorkspaceUI';
 
-export const inquiryStages = ['New Inquiry', 'Contacted', 'Requirement Collected', 'Site Visit / Measurement', 'Quotation / Proposal', 'Follow-up / Negotiation', 'On Hold', 'Lost'];
+export const inquiryStages = ['New Inquiry', 'Contacted', 'Requirement Collected', 'Site Visit / Measurement', 'Quotation / Proposal', 'Follow-up / Negotiation', 'On Hold', 'Lost', 'Won'];
 const lossReasons = ['Price too high', 'Competitor selected', 'Project cancelled', 'Product unavailable', 'Customer stopped responding', 'Poor follow-up', 'Other'];
 export interface StageInquiry {id: number; status: string; version: number; customer_name: string; pending_follow_up_count: number}
 
@@ -25,7 +25,7 @@ export function UpdateInquiryStage({inquiry, onClose, onSaved}: {inquiry: StageI
   return <Modal open onClose={() => !busy && onClose()} title={`Update inquiry #${inquiry.id} stage`}>
     <form onSubmit={save} className="space-y-4"><p className="text-sm">{inquiry.customer_name} · Current stage: {inquiry.status}</p><Notice error={error} />
       <fieldset disabled={busy} className="space-y-3">
-        <label className="block text-xs">New inquiry stage<select aria-label="New inquiry stage" required className={inputBaseClass} value={status} onChange={event => {setStatus(event.target.value); setLossReason('');}}><option value="">Choose stage...</option>{inquiryStages.filter(value => value !== inquiry.status).map(value => <option key={value}>{value}</option>)}</select></label>
+        <label className="block text-xs">New inquiry stage<select aria-label="New inquiry stage" required className={inputBaseClass} value={status} onChange={event => {setStatus(event.target.value); setLossReason('');}}><option value="">Choose stage...</option>{inquiryStages.filter(value => value !== inquiry.status && value !== 'Won').map(value => <option key={value}>{value}</option>)}</select></label>
         {status === 'Lost' && <label className="block text-xs">Lost reason<select aria-label="Lost reason" required className={inputBaseClass} value={lossReason} onChange={event => setLossReason(event.target.value)}><option value="">Choose reason...</option>{lossReasons.map(value => <option key={value}>{value}</option>)}</select></label>}
         <label className="block text-xs">Reason / progress notes<textarea aria-label="Reason / progress notes" required maxLength={2000} rows={3} className={textareaBaseClass} value={reason} onChange={event => setReason(event.target.value)} /></label>
       </fieldset>

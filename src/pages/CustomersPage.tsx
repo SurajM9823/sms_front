@@ -6,6 +6,7 @@ import {PageHeader} from '../components/ui/PageHeader';
 import {Button} from '../components/ui/Button';
 import {Modal} from '../components/ui/Modal';
 import {StatusBadge} from '../components/ui/StatusBadge';
+import {RecordSale, SalesHistory} from '../components/SalesWorkspace';
 import {FollowUps} from '../components/FollowUps';
 import {InquiryRegistration} from '../components/InquiryRegistration';
 import {InquiryList, ActivityHistory} from '../components/CustomerHistory';
@@ -16,12 +17,13 @@ import {useDirectory, Notice, message, LiveTable, ServerPagination, TextField, S
 const empty = {name: '', mobile: '', branch: '', customer_type: 'Homeowner', company: '', email: '', address: '', delivery_address: '', notes: '', status: 'Active'};
 interface CustomerRecord extends Omit<typeof empty, 'branch'> {
   id: number; branch: {id: number; name: string}; created_at: string; updated_at: string;
-  can_edit: boolean;
+  can_edit: boolean; projects?: {id:number;name:string;status:string;stage:string|null;estimated_value:string|null}[];
 }
 export function CustomersPage() {
   const workspace = useWorkspace();
   const [tab, setTab] = useState<'customers' | 'inquiries' | 'followups'>('customers');
-  const [profileTab, setProfileTab] = useState<'overview' | 'inquiries' | 'activities' | 'followups'>('overview');
+  const [profileTab, setProfileTab] = useState<'overview' | 'inquiries' | 'activities' | 'followups' | 'sales'>('overview');
+  const [saleCustomer, setSaleCustomer] = useState<CustomerRecord | null>(null);
   const [inquiryOpen, setInquiryOpen] = useState(false);
   const [inquiryCustomer, setInquiryCustomer] = useState<CustomerRecord | null>(null);
   const [inquiryRevision, setInquiryRevision] = useState(0);
@@ -40,7 +42,12 @@ export function CustomersPage() {
     setCustomerTypes(previous => [...new Set([...previous, created.name])].sort((a, b) => a.localeCompare(b)));
     return created.name;
   }
-  const {effectiveBranchId, selectedCustomerId, setSelectedCustomerId} = useApp();
+  const {effectiveBranchId, selectedCustomerId, setSelectedCustomerId, activeSubTab} = useApp();
+  useEffect(() => {
+    if (selectedCustomerId) return;
+    if (activeSubTab === 'inquiries') setTab('inquiries');
+    else if (activeSubTab === 'followups' || activeSubTab === 'overdue') setTab('followups');
+  }, [activeSubTab, selectedCustomerId]);
   const [filters, setFilters] = useState({search: '', branch: 'all', status: 'all', customer_type: 'all'});
   const [page, setPage] = useState(1); const [size, setSize] = useState(15);
   const directory = useDirectory<CustomerRecord>('customers', {...filters, page, page_size: size});
@@ -55,10 +62,10 @@ export function CustomersPage() {
     if (!selectedCustomerId) return;
     const controller = new AbortController();
     get<CustomerRecord>(`customers/${selectedCustomerId}`, {}, controller.signal)
-      .then(customer => {if (!controller.signal.aborted) {setViewing(customer); setSelectedCustomerId(null);}})
+      .then(customer => {if (!controller.signal.aborted) {setProfileTab(['inquiries', 'activities', 'followups', 'sales'].includes(activeSubTab || '') ? activeSubTab as 'inquiries' | 'activities' | 'followups' | 'sales' : 'overview'); setViewing(customer); setSelectedCustomerId(null);}})
       .catch(error => {if (!controller.signal.aborted) {setError(message(error)); setSelectedCustomerId(null);}});
     return () => controller.abort();
-  }, [selectedCustomerId, setSelectedCustomerId]);
+  }, [selectedCustomerId, setSelectedCustomerId, activeSubTab]);
   function filter(key: keyof typeof filters, value: string) {setFilters(previous => ({...previous, [key]: value})); setPage(1);}
   function add() {
     setDraft({...empty, branch: branches.length === 1 ? String(branches[0].id) : effectiveBranchId !== 'all' ? effectiveBranchId : branches.some(branch => String(branch.id) === filters.branch) ? filters.branch : ''});
@@ -89,7 +96,7 @@ export function CustomersPage() {
     {success && <p role="status" className="p-3 rounded bg-green-50 text-green-800">{success}</p>}
     {!workspace.loading && !branches.length && !workspace.error && <p className="text-sm text-slate-600">Create a branch before adding customers.</p>}
     <div className="flex gap-2"><Button variant={tab === 'customers' ? 'primary' : 'secondary'} onClick={() => setTab('customers')}>Customer directory</Button><Button variant={tab === 'inquiries' ? 'primary' : 'secondary'} onClick={() => setTab('inquiries')}>Inquiries</Button><Button variant={tab === 'followups' ? 'primary' : 'secondary'} onClick={() => setTab('followups')}>Follow-ups</Button></div>
-    {tab === 'followups' && <FollowUps />}
+    {tab === 'followups' && <FollowUps key={activeSubTab} initialStatus={activeSubTab === 'overdue' ? 'Overdue' : 'Pending'} />}
     {tab === 'inquiries' && <InquiryList revision={inquiryRevision} />}
     {tab === 'customers' && <>
     <div className="flex flex-wrap gap-3 items-end">
@@ -111,6 +118,7 @@ export function CustomersPage() {
     ]} />
     <ServerPagination data={directory.data} setPage={setPage} setSize={value => {setSize(value); setPage(1);}} />
     </>}
+    {saleCustomer && <RecordSale customer={saleCustomer} onClose={() => setSaleCustomer(null)} onSaved={linked => {setSaleCustomer(null); setSuccess(linked ? 'Sale saved. Linked inquiry is Won.' : 'Direct sale saved.'); directory.reload();}} />}
     <InquiryRegistration open={inquiryOpen} customer={inquiryCustomer} defaultBranch={branches.length === 1 ? String(branches[0].id) : effectiveBranchId !== 'all' ? effectiveBranchId : ''} types={customerTypes} createType={createType} onClose={() => setInquiryOpen(false)} onSaved={() => {setInquiryOpen(false); setSuccess('Inquiry and initial interaction saved successfully.'); setInquiryRevision(value => value + 1); directory.reload(); window.dispatchEvent(new Event('customers-updated'));}} />
     <Modal open={open} onClose={() => !busy && setOpen(false)} title={editing ? 'Edit Customer' : 'Add Customer'} maxWidthClass="max-w-2xl">
       <form onSubmit={save} className="space-y-4">
@@ -133,7 +141,7 @@ export function CustomersPage() {
       </form>
     </Modal>
     <Modal open={!!viewing} onClose={() => setViewing(null)} title={viewing?.name || 'Customer details'} maxWidthClass="max-w-3xl">
-      {viewing && <div className="space-y-4"><div className="flex gap-2 flex-wrap">{(['overview', 'inquiries', 'activities', 'followups'] as const).map(value => <Button key={value} size="sm" variant={profileTab === value ? 'primary' : 'secondary'} onClick={() => setProfileTab(value)}>{value === 'overview' ? 'Overview' : value === 'inquiries' ? 'Inquiries' : value === 'followups' ? 'Follow-ups' : 'Activity History'}</Button>)}<Button size="sm" onClick={() => {setInquiryCustomer(viewing); setViewing(null); setInquiryOpen(true);}}>Record Inquiry</Button></div>{profileTab === 'inquiries' && <InquiryList customerId={viewing.id} />}{profileTab === 'followups' && <FollowUps customerId={viewing.id} />}{profileTab === 'activities' && <ActivityHistory customerId={viewing.id} />}{profileTab === 'overview' && <><dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">{Object.entries({'Mobile': viewing.mobile, 'Customer type': viewing.customer_type, Company: viewing.company, Email: viewing.email, Branch: viewing.branch.name, Status: viewing.status, 'Contact / billing address': viewing.address, 'Delivery / site address': viewing.delivery_address, Notes: viewing.notes, 'Created': new Date(viewing.created_at).toLocaleDateString()}).map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="text-sm whitespace-pre-wrap break-words">{value || '-'}</dd></div>)}</dl>{viewing.can_edit ? <Button size="sm" onClick={() => edit(viewing)}>Edit Customer</Button> : <p className="text-xs text-slate-500">Shared customer. Contact the registering branch or organization owner to update these details.</p>}</>}</div>}
+      {viewing && <div className="space-y-4"><div className="flex gap-2 flex-wrap">{(['overview', 'inquiries', 'activities', 'followups', 'sales'] as const).map(value => <Button key={value} size="sm" variant={profileTab === value ? 'primary' : 'secondary'} onClick={() => setProfileTab(value)}>{value === 'overview' ? 'Overview' : value === 'inquiries' ? 'Inquiries' : value === 'followups' ? 'Follow-ups' : value === 'sales' ? 'Sales History' : 'Activity History'}</Button>)}{viewing.status === 'Active' && <Button size="sm" onClick={() => {setSaleCustomer(viewing); setViewing(null);}}>Record Sale</Button>}<Button size="sm" onClick={() => {setInquiryCustomer(viewing); setViewing(null); setInquiryOpen(true);}}>Record Inquiry</Button></div>{profileTab === 'inquiries' && <InquiryList customerId={viewing.id} />}{profileTab === 'sales' && <SalesHistory customerId={viewing.id} />}{profileTab === 'followups' && <FollowUps customerId={viewing.id} />}{profileTab === 'activities' && <ActivityHistory customerId={viewing.id} canRecord={viewing.status === 'Active' && branches.some(branch => branch.status !== 'Inactive')} />}{profileTab === 'overview' && <><dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">{Object.entries({'Mobile': viewing.mobile, 'Customer type': viewing.customer_type, Company: viewing.company, Email: viewing.email, Branch: viewing.branch.name, Status: viewing.status, 'Contact / billing address': viewing.address, 'Delivery / site address': viewing.delivery_address, Notes: viewing.notes, 'Created': new Date(viewing.created_at).toLocaleDateString()}).map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="text-sm whitespace-pre-wrap break-words">{value || '-'}</dd></div>)}</dl>{viewing.can_edit ? <Button size="sm" onClick={() => edit(viewing)}>Edit Customer</Button> : <p className="text-xs text-slate-500">Shared customer. Contact the registering branch or organization owner to update these details.</p>}</>}</div>}
     </Modal>
   </div>;
 }
