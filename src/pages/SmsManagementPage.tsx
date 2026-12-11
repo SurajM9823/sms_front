@@ -67,6 +67,44 @@ interface CampaignQueueStatus {
   campaigns: { id: number; counts: Record<string, number> }[];
 }
 
+interface AutomationRule {
+  trigger: string;
+  label: string;
+  audience: string;
+  enabled: boolean;
+  template: string;
+  delay_minutes: number;
+  lead_minutes: number;
+  send_hour: number;
+}
+
+interface AutomationRulesResponse {
+  results: AutomationRule[];
+  placeholders: string[];
+  timezone: string;
+}
+
+const AUTOMATION_DETAILS: Record<string, string> = {
+  customer_registered: 'Queue a welcome message when an active customer is registered.',
+  inquiry_registered: 'Queue a confirmation when an inquiry is registered.',
+  sale_recorded: 'Queue a purchase confirmation when a sale is recorded.',
+  showroom_visit: 'Queue a thank-you message when a showroom visit is recorded.',
+  site_visit: 'Queue a message when a site visit is recorded.',
+  birthday: 'Schedule one employee birthday message each year at the configured hour.',
+  joining_anniversary: 'Schedule one employee work-anniversary message each year.',
+  followup_due: 'Remind the assigned employee before a pending follow-up is due.',
+  followup_overdue: 'Remind the assigned employee and branch managers about overdue follow-ups.',
+  work_assigned: 'Notify assigned employees when work is assigned, reassigned, or rescheduled.',
+  work_returned: 'Notify the assigned employee when work is returned for correction.',
+  work_approved: 'Notify the assigned employee when work is approved.',
+  work_overdue: 'Notify assigned employees and branch managers about overdue work.',
+  project_phase: 'Notify the assigned employee when a project phase changes.',
+};
+
+const DAILY_AUTOMATION_TRIGGERS = new Set([
+  'birthday', 'joining_anniversary', 'followup_overdue', 'work_overdue',
+]);
+
 async function getAllPages<T>(path: string, query: Record<string, string>, signal: AbortSignal) {
   const results: T[] = [];
   let page = 1;
@@ -80,6 +118,129 @@ async function getAllPages<T>(path: string, query: Record<string, string>, signa
   return results;
 }
 
+function AutomationRuleCard({
+  rule,
+  placeholders,
+  timezone,
+  onSave,
+}: {
+  rule: AutomationRule;
+  placeholders: string[];
+  timezone: string;
+  onSave: (rule: AutomationRule) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState(rule);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    setDraft(rule);
+    setSaved(false);
+  }, [rule]);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(rule);
+
+  const save = async () => {
+    setSaving(true);
+    setError('');
+    setSaved(false);
+    try {
+      await onSave(draft);
+      setSaved(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to save this automation rule.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-[6px] p-4 flex flex-col justify-between gap-3.5">
+      <div className="space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-[14px] font-semibold text-[#0F172A]">{rule.label}</h3>
+            <p className="text-[12.5px] text-slate-600 mt-0.5 leading-snug">
+              {AUTOMATION_DETAILS[rule.trigger] || `Send to ${rule.audience.toLowerCase()} when this event occurs.`}
+            </p>
+            <p className="text-[11.5px] text-slate-500 mt-1">Recipient: {rule.audience}</p>
+          </div>
+          <ToggleSwitch
+            checked={draft.enabled}
+            disabled={saving}
+            ariaLabel={`Toggle ${rule.label}`}
+            onChange={(enabled) => setDraft((current) => ({ ...current, enabled }))}
+          />
+        </div>
+
+        <Field label="Message Template">
+          <textarea
+            rows={3}
+            maxLength={1000}
+            value={draft.template}
+            disabled={saving}
+            onChange={(event) => setDraft((current) => ({ ...current, template: event.target.value }))}
+            className={textareaBaseClass}
+          />
+          <p className="mt-1 text-[11px] text-slate-500">
+            Available variables: {placeholders.map((item) => `{${item}}`).join(', ')}
+          </p>
+        </Field>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="Delay after event (minutes)">
+            <input
+              type="number"
+              min={0}
+              max={43200}
+              value={draft.delay_minutes}
+              disabled={saving}
+              onChange={(event) => setDraft((current) => ({ ...current, delay_minutes: Number(event.target.value) }))}
+              className={inputBaseClass}
+            />
+          </Field>
+          {rule.trigger === 'followup_due' && (
+            <Field label="Reminder lead time (minutes)">
+              <input
+                type="number"
+                min={1}
+                max={10080}
+                value={draft.lead_minutes}
+                disabled={saving}
+                onChange={(event) => setDraft((current) => ({ ...current, lead_minutes: Number(event.target.value) }))}
+                className={inputBaseClass}
+              />
+            </Field>
+          )}
+          {DAILY_AUTOMATION_TRIGGERS.has(rule.trigger) && (
+            <Field label={`Daily send hour (0–23, ${timezone})`}>
+              <input
+                type="number"
+                min={0}
+                max={23}
+                value={draft.send_hour}
+                disabled={saving}
+                onChange={(event) => setDraft((current) => ({ ...current, send_hour: Number(event.target.value) }))}
+                className={inputBaseClass}
+              />
+            </Field>
+          )}
+        </div>
+      </div>
+
+      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+        <StatusBadge status={draft.enabled ? 'Enabled' : 'Disabled'} />
+        <div className="flex items-center gap-2">
+          {error && <span role="alert" className="text-xs text-red-700">{error}</span>}
+          {saved && <span role="status" className="text-xs text-green-700">Saved</span>}
+          <Button size="sm" variant={dirty ? 'primary' : 'secondary'} disabled={saving || !dirty} onClick={() => void save()}>
+            {saving ? 'Saving...' : 'Save Rule'}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export const SmsManagementPage: React.FC = () => {
   const {
     state,
@@ -88,7 +249,6 @@ export const SmsManagementPage: React.FC = () => {
     currentPermissions,
     getBranchName,
     sendCampaignSms,
-    updateAutomationRule,
     addTemplate,
     updateTemplate,
     toggleTemplateEnabled,
@@ -144,6 +304,10 @@ export const SmsManagementPage: React.FC = () => {
     gatewayError?: string;
     statusError?: string;
   } | null>(null);
+  const [automationRules, setAutomationRules] = useState<AutomationRulesResponse | null>(null);
+  const [automationRulesLoading, setAutomationRulesLoading] = useState(true);
+  const [automationRulesError, setAutomationRulesError] = useState('');
+  const [automationRetry, setAutomationRetry] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -164,6 +328,26 @@ export const SmsManagementPage: React.FC = () => {
       });
     return () => controller.abort();
   }, [recipientsRetry]);
+
+  useEffect(() => {
+    if (!currentPermissions.viewAllBranches) {
+      setAutomationRulesLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setAutomationRulesLoading(true);
+    setAutomationRulesError('');
+    get<AutomationRulesResponse>('sms/rules', {}, controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setAutomationRules(data); })
+      .catch((error) => { if (!controller.signal.aborted) setAutomationRulesError(error instanceof Error ? error.message : 'Unable to load automation rules.'); })
+      .finally(() => { if (!controller.signal.aborted) setAutomationRulesLoading(false); });
+    return () => controller.abort();
+  }, [automationRetry, currentPermissions.viewAllBranches]);
+
+  const saveAutomationRule = async (rule: AutomationRule) => {
+    const updated = await mutate<AutomationRulesResponse>('sms/rules', rule, 'PATCH');
+    setAutomationRules(updated);
+  };
 
   const liveCampaignId = lastCampaignResult?.mode === 'live' ? lastCampaignResult.campaignId : undefined;
   useEffect(() => {
@@ -454,19 +638,6 @@ export const SmsManagementPage: React.FC = () => {
     setCampaignSending(false);
   };
 
-  // --- Automation Local Draft State ---
-  const [automationDrafts, setAutomationDrafts] = useState<
-    Record<string, { enabled: boolean; templateId: string }>
-  >({});
-
-  useEffect(() => {
-    const map: Record<string, { enabled: boolean; templateId: string }> = {};
-    for (const rule of state.automations) {
-      map[rule.key] = { enabled: rule.enabled, templateId: rule.templateId };
-    }
-    setAutomationDrafts(map);
-  }, [state.automations]);
-
   // --- SMS History Filters (Start & End date defaulting to today) ---
   const [histSearch, setHistSearch] = useState('');
   const [histFrom, setHistFrom] = useState(todayKey);
@@ -668,7 +839,7 @@ export const SmsManagementPage: React.FC = () => {
         onChange={(id) => setTab(id as SmsTab)}
         tabs={[
           { id: 'campaigns', label: 'Campaigns' },
-          { id: 'automation', label: 'Automation', count: state.automations.length },
+          { id: 'automation', label: 'Automation', count: automationRules?.results.length },
           {
             id: 'history',
             label: 'SMS History',
@@ -1037,95 +1208,37 @@ export const SmsManagementPage: React.FC = () => {
 
       {/* TAB 2: AUTOMATION */}
       {tab === 'automation' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {state.automations.map((rule) => {
-            const draft = automationDrafts[rule.key] ?? {
-              enabled: rule.enabled,
-              templateId: rule.templateId,
-            };
-            const selectedTpl = state.templates.find((t) => t.id === draft.templateId);
-            const preview = selectedTpl
-              ? renderSmsTemplate(selectedTpl.content, {
-                  company_name: state.company.name,
-                  branch_name: getBranchName(
-                    effectiveBranchId === 'all'
-                      ? state.branches[0]?.id ?? 'br-ktm'
-                      : effectiveBranchId
-                  ),
-                })
-              : 'No template selected.';
-            const isDirty =
-              draft.enabled !== rule.enabled || draft.templateId !== rule.templateId;
-
-            return (
-              <div
-                key={rule.key}
-                className="bg-white border border-slate-200 rounded-[6px] p-4 flex flex-col justify-between gap-3.5"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="text-[14px] font-semibold text-[#0F172A]">{rule.title}</h3>
-                      <p className="text-[12.5px] text-slate-600 mt-0.5 leading-snug">
-                        {rule.triggerDescription}
-                      </p>
-                    </div>
-                    <ToggleSwitch
-                      checked={draft.enabled}
-                      disabled={!currentPermissions.configureSmsAutomation}
-                      ariaLabel={`Toggle ${rule.title}`}
-                      onChange={(checked) =>
-                        setAutomationDrafts((prev) => ({
-                          ...prev,
-                          [rule.key]: { ...draft, enabled: checked },
-                        }))
-                      }
-                    />
-                  </div>
-
-                  <Field label="Message Template">
-                    <select
-                      value={draft.templateId}
-                      disabled={!currentPermissions.configureSmsAutomation}
-                      onChange={(e) =>
-                        setAutomationDrafts((prev) => ({
-                          ...prev,
-                          [rule.key]: { ...draft, templateId: e.target.value },
-                        }))
-                      }
-                      className={inputBaseClass}
-                    >
-                      {state.templates.map((tpl) => (
-                        <option key={tpl.id} value={tpl.id}>
-                          {tpl.name}
-                          {!tpl.enabled ? ' (Disabled)' : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-
-                  <div className="bg-slate-50 border border-slate-200 rounded-[6px] p-2.5">
-                    <div className="text-[11px] font-medium text-slate-500 mb-1">
-                      Message Preview
-                    </div>
-                    <p className="text-[12.5px] text-[#0F172A] leading-relaxed">{preview}</p>
-                  </div>
-                </div>
-
-                <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <StatusBadge status={draft.enabled ? 'Enabled' : 'Disabled'} />
-                  <Button
-                    size="sm"
-                    variant={isDirty ? 'primary' : 'secondary'}
-                    disabled={!currentPermissions.configureSmsAutomation || !isDirty}
-                    onClick={() => updateAutomationRule(rule.key, draft)}
-                  >
-                    Save Rule
-                  </Button>
-                </div>
+        <div className="space-y-3">
+          <p className="text-[12.5px] text-slate-600">
+            These saved rules control automatic messages for customer, inquiry, visit, sale, follow-up, work, project, and employee events. Changes take effect for new events after saving. Birthday messages are scheduled by the SMS worker at the configured hour.
+          </p>
+          {!currentPermissions.viewAllBranches ? (
+            <p className="bg-white border border-slate-200 rounded-[6px] p-4 text-sm">Only the organization owner can configure SMS automation.</p>
+          ) : automationRulesLoading ? (
+            <p role="status">Loading saved SMS automation rules...</p>
+          ) : automationRulesError ? (
+            <div className="bg-white border border-red-200 rounded-[6px] p-4 space-y-2">
+              <p role="alert" className="text-sm text-red-800">{automationRulesError}</p>
+              <Button size="sm" variant="secondary" onClick={() => setAutomationRetry((value) => value + 1)}>Retry</Button>
+            </div>
+          ) : automationRules ? (
+            <>
+              <p className="text-[11.5px] text-slate-500">
+                Available variables: {automationRules.placeholders.map((item) => `{${item}}`).join(', ')} · Timezone: {automationRules.timezone}
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {automationRules.results.map((rule) => (
+                  <AutomationRuleCard
+                    key={rule.trigger}
+                    rule={rule}
+                    placeholders={automationRules.placeholders}
+                    timezone={automationRules.timezone}
+                    onSave={saveAutomationRule}
+                  />
+                ))}
               </div>
-            );
-          })}
+            </>
+          ) : null}
         </div>
       )}
 

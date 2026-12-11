@@ -12,11 +12,17 @@ let testStatus: string;
 let creditsFail: boolean;
 let testNetworkFail: boolean;
 let campaignFail: boolean;
+type TestAutomationRule = {trigger: string; label: string; audience: string; enabled: boolean; template: string; delay_minutes: number; lead_minutes: number; send_hour: number};
+let automationRules: TestAutomationRule[];
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}});
 
 beforeEach(() => { window.history.replaceState(null, '', '/');
   config = {provider: 'sparrow', provider_name: 'Sparrow SMS', api_endpoint: 'https://api.sparrowsms.com/v2/sms/', sender_id: 'School', enabled: true, has_token: true, can_manage: true, updated_at: null};
   requests = []; attempts = []; testStatus = 'Queued'; creditsFail = false; testNetworkFail = false; campaignFail = false; localStorage.clear();
+  automationRules = [
+    {trigger: 'customer_registered', label: 'Customer Welcome', audience: 'Customer', enabled: false, template: 'Welcome {customer_name}', delay_minutes: 0, lead_minutes: 60, send_hour: 9},
+    {trigger: 'birthday', label: 'Employee Birthday', audience: 'Employee', enabled: true, template: 'Happy birthday {employee_name}', delay_minutes: 0, lead_minutes: 60, send_hour: 9},
+  ];
   vi.stubGlobal('crypto', {randomUUID: vi.fn(() => 'a0e9d645-9137-4a78-b921-1bc0f829de38')});
   vi.stubGlobal('fetch', vi.fn(async (input: string, options?: RequestInit) => {
     const path = new URL(String(input), 'http://localhost').pathname;
@@ -28,6 +34,10 @@ beforeEach(() => { window.history.replaceState(null, '', '/');
     if (path === '/api/workspace/bootstrap/') return json({permissions: {manage_branches: true, manage_employees: true, view_all_branches: true}, branches: [], employees: [], roles: [], designations: []});
     if (path === '/api/workspace/customers/') return json({results: [{id: 21, name: 'Campaign Customer', mobile: '9800000021', address: '', notes: '', branch: {id: 1}, created_at: '2026-12-11T00:00:00Z'}], count: 1, page: 1, page_size: 100, total_pages: 1});
     if (path === '/api/workspace/employees/') return json({results: [{id: 31, employee_code: 'E31', first_name: 'Campaign', last_name: 'Employee', full_name: 'Campaign Employee', email: '', username: 'campaign.employee', user_id: 41, branch: {id: 1, name: 'Main'}, role: null, designation: {id: 1, name: 'Staff'}, phone: '9800000031', department: '', joined_on: null, date_of_birth: null, daily_report_required: false, address: '', status: 'Active'}], count: 1, page: 1, page_size: 100, total_pages: 1});
+    if (path === '/api/workspace/sms/rules/') {
+      if (method === 'PATCH') automationRules = automationRules.map(rule => rule.trigger === body.trigger ? {...rule, ...body} : rule);
+      return json({results: automationRules, placeholders: ['customer_name', 'employee_name'], timezone: 'Asia/Kathmandu'});
+    }
     if (path === '/api/workspace/sms/messages/' && method === 'POST') return campaignFail ? json({error: 'Sparrow sender is not approved.'}, 400) : json({created: 2, campaign_id: 55}, 201);
     if (path === '/api/workspace/sms/queue/') return json({worker: {online: false}, gateway: {ready: true, error: ''}, campaigns: [{id: 55, counts: {Pending: 2}}]});
     if (path === '/api/workspace/sms/settings/') {
@@ -176,6 +186,21 @@ describe('SMS settings and trimmed settings navigation', () => {
     await screen.findByText(/Sparrow sender is not approved/);
     expect(screen.queryByText(/Campaign completed \(Demo\)/)).toBeNull();
     expect(requests.filter(request => request.path.endsWith('/sms/messages/') && request.method === 'POST')).toHaveLength(1);
+  });
+
+  it('loads persistent automation settings and saves toggle changes to the backend', async () => {
+    render(<App />);
+    await screen.findByRole('heading', {name: 'Dashboard'});
+    fireEvent.click(screen.getAllByRole('link', {name: 'SMS Management'})[0]);
+    fireEvent.click(await screen.findByRole('tab', {name: /Automation/}));
+    await waitFor(() => expect(requests.some(request => request.path.endsWith('/sms/rules/'))).toBe(true));
+    const birthdayToggle = await screen.findByRole('switch', {name: 'Toggle Employee Birthday'});
+    expect(birthdayToggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('switch', {name: 'Toggle Customer Welcome'}));
+    fireEvent.click(screen.getAllByRole('button', {name: 'Save Rule'})[0]);
+    await waitFor(() => expect(requests.some(request => request.path.endsWith('/sms/rules/') && request.method === 'PATCH')).toBe(true));
+    const patch = requests.find(request => request.path.endsWith('/sms/rules/') && request.method === 'PATCH')!;
+    expect(patch.body).toMatchObject({trigger: 'customer_registered', enabled: true});
   });
 });
 
