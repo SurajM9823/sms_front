@@ -224,6 +224,28 @@ describe('report section navigation', () => {
     expect((screen.getByLabelText('Report section') as HTMLSelectElement).value).toBe('customers');
     expect(screen.queryByRole('button', {name: 'Overall overview'})).toBeNull();
   });
+  it('opens the employee daily work report with today selected and searchable employees', async () => {
+    await navigate('Reports', 'Reports');
+    fireEvent.change(screen.getByLabelText('Report section'), {target: {value: 'employee-work'}});
+    await waitFor(() => expect(window.location.pathname).toBe('/reports/employee-work'));
+    expect(await screen.findByLabelText('Find employee')).toBeTruthy();
+    const today = new Date();
+    const day = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+    await waitFor(() => expect(requests.some(request =>
+      request.url.pathname === '/api/workspace/reports/overview/' &&
+      request.url.searchParams.get('section') === 'employee-work' &&
+      request.url.searchParams.get('from') === day &&
+      request.url.searchParams.get('to') === day,
+    )).toBe(true));
+    fireEvent.change(screen.getByLabelText('Find employee'), {target: {value: 'Real'}});
+    fireEvent.change(screen.getByLabelText('Report employee'), {target: {value: '11'}});
+    fireEvent.click(screen.getByRole('button', {name: 'Apply report filters'}));
+    await waitFor(() => expect(requests.some(request =>
+      request.url.pathname === '/api/workspace/reports/overview/' &&
+      request.url.searchParams.get('section') === 'employee-work' &&
+      request.url.searchParams.get('employee') === '11',
+    )).toBe(true));
+  });
 });
 
 describe('persistent customers', () => {
