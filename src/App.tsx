@@ -7,7 +7,7 @@ import {ProfilePage} from './pages/ProfilePage';
 import { AppProvider, useApp } from './context/AppContext';
 import { AppShell } from './components/layout/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
-import { SmsManagementPage } from './pages/SmsManagementPage';
+import { SmsWorkflowPage } from './pages/SmsWorkflowPage';
 import { WorkPage } from './pages/WorkPage';
 import { SiteVisitsPage } from './pages/SiteVisitsPage';
 import { CustomersPage } from './pages/CustomersPage';
@@ -30,7 +30,7 @@ const ActivePageRouter: React.FC = () => {
     case 'dashboard':
       return <DashboardPage />;
     case 'sms':
-      return <SmsManagementPage />;
+      return <SmsWorkflowPage />;
     case 'work':
       return <WorkPage />;
     case 'siteVisits':
