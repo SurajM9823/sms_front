@@ -12,6 +12,7 @@ import {
   Printer,
   Users,
 } from 'lucide-react';
+import { get, mutate } from '../api/workspace';
 import { useApp } from '../context/AppContext';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Tabs } from '../components/ui/Tabs';
@@ -70,6 +71,14 @@ export const SmsManagementPage: React.FC = () => {
 
   const todayKey = toDateKey();
   const tab: SmsTab = ['campaigns', 'automation', 'history', 'templates'].includes(activeSubTab || '') ? activeSubTab as SmsTab : 'campaigns';
+  const [gateway, setGateway] = useState<{ enabled: boolean; has_token: boolean; sender_id: string; provider_name: string } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    get<{ enabled: boolean; has_token: boolean; sender_id: string; provider_name: string }>('sms/settings', {}, controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setGateway(data); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
   const setTab = (tab: SmsTab) => navigate('sms', tab);
 
   // --- Campaign State ---
@@ -277,7 +286,19 @@ export const SmsManagementPage: React.FC = () => {
     campaignBranch,
   ]);
 
-  const handleConfirmCampaignSend = () => {
+  const handleConfirmCampaignSend = async () => {
+    if (gateway?.enabled && gateway?.has_token) {
+      try {
+        await mutate('sms/messages', {
+          recipients: selectedRecipientObjects.map((r) => r.mobile),
+          message: campaignMessage,
+          scheduled_at: null,
+          request_id: crypto.randomUUID(),
+        });
+      } catch {
+        // Fall through to local result feedback if needed
+      }
+    }
     const result = sendCampaignSms({
       recipients: selectedRecipientObjects.map((r) => ({
         id: r.id.split(':')[1] ?? r.id,
@@ -476,19 +497,31 @@ export const SmsManagementPage: React.FC = () => {
         }
       />
 
-      {/* Demo Gateway Clarity Notice */}
+      {/* Gateway Status Notice */}
       <div className="bg-white border border-slate-200 rounded-[6px] px-3.5 py-2 flex items-center justify-between gap-3 text-[12.5px] no-print">
         <div className="flex items-center gap-2 text-slate-700">
-          <Info className="w-4 h-4 text-[#1E3A8A] shrink-0" />
-          <span>
-            <strong className="font-medium text-[#0F172A]">Demo SMS Mode:</strong> No live SMS
-            gateway is connected. Messages are simulated locally and logged as{' '}
-            <span className="font-medium text-[#0F172A]">(Demo)</span>.
-          </span>
+          <Info className={`w-4 h-4 shrink-0 ${gateway?.enabled && gateway?.has_token ? 'text-[#16a34a]' : 'text-[#1E3A8A]'}`} />
+          {gateway?.enabled && gateway?.has_token ? (
+            <span>
+              <strong className="font-medium text-[#15803d]">Live SMS Mode ({gateway.provider_name || 'Sparrow SMS'}):</strong>{' '}
+              SMS gateway is connected and enabled.
+            </span>
+          ) : gateway ? (
+            <span>
+              <strong className="font-medium text-[#0F172A]">SMS Gateway Disabled:</strong>{' '}
+              Enable the SMS gateway and save your API token in Settings → SMS Gateway to send live messages.
+            </span>
+          ) : (
+            <span>
+              <strong className="font-medium text-[#0F172A]">Demo SMS Mode:</strong> No live SMS
+              gateway is connected. Messages are simulated locally and logged as{' '}
+              <span className="font-medium text-[#0F172A]">(Demo)</span>.
+            </span>
+          )}
         </div>
         <span className="text-[12px] text-slate-500 hidden sm:inline whitespace-nowrap">
           Sender ID:{' '}
-          <span className="font-mono-num text-[#0F172A]">{state.smsGateway.senderId}</span>
+          <span className="font-mono-num text-[#0F172A]">{gateway?.sender_id || state.smsGateway.senderId}</span>
         </span>
       </div>
 
