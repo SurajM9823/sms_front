@@ -5,7 +5,7 @@ import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/reac
 import App from './App';
 
 const user = {id: 7, username: 'owner', first_name: 'School', last_name: 'Owner', email: '', user_type: 'organization_owner', is_employee: false, branch: null, organization: {id: 1, name: 'Real School', phone: '01-1234567', address: 'Real address'}, employee: null, role: null};
-let config: {provider: string; provider_name: string; api_endpoint: string; sender_id: string; enabled: boolean; has_token: boolean; can_manage: boolean; updated_at: string | null};
+let config: {provider: string; provider_name: string; api_endpoint: string; sender_id: string; enabled: boolean; has_token: boolean; can_manage: boolean; updated_at: string | null; organization_name?: string; branch_name?: string};
 let requests: {path: string; method: string; body: Record<string, unknown>}[];
 let attempts: unknown[];
 let testStatus: string;
@@ -136,4 +136,10 @@ describe('SMS settings and trimmed settings navigation', () => {
     expect(request.body.clear_token).toBe(true);
     expect(request.body.enabled).toBe(false);
   });
+});
+
+it('uses saved backend organization and branch names for the default test message',async()=>{
+  config={...config,organization_name:'Saved backend organization',branch_name:'Saved backend branch'};
+  await openSettings();
+  await waitFor(()=>expect((screen.getByLabelText('Test message') as HTMLTextAreaElement).value).toBe('Test message from Saved backend organization - Saved backend branch.'));
 });

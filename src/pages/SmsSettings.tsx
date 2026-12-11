@@ -1,12 +1,11 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {useAuth} from '../context/AuthContext';
 import {get, mutate} from '../api/workspace';
 import {Button} from '../components/ui/Button';
 import {Notice, TextField, message, LiveTable, ServerPagination, useDirectory} from '../components/WorkspaceUI';
 
 interface GatewaySettings {
   provider: string; provider_name: string; api_endpoint: string; sender_id: string;
-  enabled: boolean; has_token: boolean; can_manage: boolean; updated_at: string | null;
+  enabled: boolean; has_token: boolean; can_manage: boolean; organization_name?: string; branch_name?: string; updated_at: string | null;
 }
 interface TestAttempt {
   id: number; request_id: string; recipient: string; message: string; sender_id: string;
@@ -26,7 +25,6 @@ function RecentTests() {
   </section>;
 }
 export function SmsSettings() {
-  const {user} = useAuth();
   const [settings, setSettings] = useState<GatewaySettings | null>(null);
   const [sender, setSender] = useState(''); const [enabled, setEnabled] = useState(false);
   const [token, setToken] = useState(''); const [clearToken, setClearToken] = useState(false);
@@ -34,14 +32,14 @@ export function SmsSettings() {
   const [saving, setSaving] = useState(false); const [saveError, setSaveError] = useState(''); const [saved, setSaved] = useState('');
   const [checking, setChecking] = useState(false); const [creditError, setCreditError] = useState('');
   const [credits, setCredits] = useState<{credits_available: string; credits_consumed: string} | null>(null);
-  const [mobile, setMobile] = useState(''); const [text, setText] = useState(`Test message from ${user?.organization?.name || 'our organization'}.`);
+  const [mobile, setMobile] = useState(''); const [text, setText] = useState('Test message.');
   const [sending, setSending] = useState(false); const [testError, setTestError] = useState(''); const [result, setResult] = useState<TestAttempt | null>(null);
   const [historyRevision, setHistoryRevision] = useState(0);
   const pendingRequest = useRef<{recipient: string; message: string; request_id: string} | null>(null);
   useEffect(() => {
     const controller = new AbortController(); setLoading(true); setLoadError('');
     get<GatewaySettings>('sms/settings', {}, controller.signal).then(data => {
-      if (!controller.signal.aborted) {setSettings(data); setSender(data.sender_id); setEnabled(data.enabled); setLoading(false);}
+      if (!controller.signal.aborted) {setSettings(data); setSender(data.sender_id); setEnabled(data.enabled); setText(previous=>previous==='Test message.'&&data.organization_name?`Test message from ${data.organization_name}${data.branch_name?` - ${data.branch_name}`:''}.`:previous); setLoading(false);}
     }).catch(error => {if (!controller.signal.aborted) {setLoadError(message(error)); setLoading(false);}});
     return () => controller.abort();
   }, [retry]);

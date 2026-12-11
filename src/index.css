@@ -62,3 +62,7 @@
     max-width: 100% !important;
   }
 }
+
+/* Compact record labels and values used by detail and report screens. */
+.record-facts dt { font-size: 11px; color: #64748b; font-weight: 500; }
+.record-facts dd { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }

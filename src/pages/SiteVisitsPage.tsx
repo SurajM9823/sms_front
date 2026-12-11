@@ -8,7 +8,7 @@ import {Button} from '../components/ui/Button';
 import {useDirectory, LiveTable, ServerPagination, ExportActions, Notice, FilterCard, filterControlClass} from '../components/WorkspaceUI';
 import {workStatuses} from './WorkPage';
 
-interface Visit {id:number;customer:{id:number;name:string;mobile:string};branch:string;type:string;occurred_at:string;recorded_by:string;work_id:number|null;project:string;employee:string;location:string;status:string;outcome:string;next_action:string;next_date:string}
+interface Visit {id:number;customer:{id:number;name:string;mobile:string};branch:string;type:string;occurred_at:string;recorded_by:string;work_id:number|null;project:string;employee:string;employees?:string;categories?:string;people_met?:string;discussed?:string;latitude?:string;longitude?:string;attachments?:{id:number;name:string;caption?:string}[];location:string;status:string;outcome:string;next_action:string;next_date:string}
 export function SiteVisitsPage({embedded = false}:{embedded?: boolean}){
   const workspace=useWorkspace();const[filters,setFilters]=useState({search:'',branch:'',employee:'',project:'',status:'',customer:'',from:'',to:''}),[page,setPage]=useState(1),[size,setSize]=useState(15);
   const [lookupError,setLookupError]=useState('');
@@ -58,8 +58,8 @@ export function SiteVisitsPage({embedded = false}:{embedded?: boolean}){
     <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[
       {label:'Visit',cell:r=><>{new Date(r.occurred_at).toLocaleString()}<p>{r.type}</p>{r.work_id&&<Button size="sm" onClick={()=>visitUrl(`/work/${r.work_id}`)}>Open work</Button>}</>},
       {label:'Customer / project',cell:r=><>{r.customer.name}<p>{r.customer.mobile}</p><p>{r.project}</p></>},
-      {label:'Employee / branch',cell:r=><>{r.employee}<p>{r.branch}</p></>},{label:'Location',cell:r=>r.location},
-      {label:'Status',cell:r=>r.status},{label:'Outcome',cell:r=>r.outcome},{label:'Next action',cell:r=><>{r.next_action}<p>{r.next_date}</p></>}
+      {label:'Employee / branch',cell:r=><>{r.employees||r.employee}<p>{r.branch}</p></>},{label:'Location',cell:r=>r.location},
+      {label:'Products / categories',cell:r=>r.categories||'-'},{label:'People met / phone',cell:r=>r.people_met||'-'},{label:'Discussed',cell:r=>r.discussed||'-'},{label:'Coordinates',cell:r=>r.latitude&&r.longitude?`${r.latitude}, ${r.longitude}`:'-'},{label:'Photos / documents',cell:r=><>{r.attachments?.length||0}{r.work_id&&<Button size="sm" onClick={()=>visitUrl(`/work/${r.work_id}`)}>View record / images</Button>}</>},{label:'Status',cell:r=>r.status},{label:'Outcome',cell:r=>r.outcome},{label:'Next action',cell:r=><>{r.next_action}<p>{r.next_date}</p></>}
     ]}/><ServerPagination data={directory.data} setPage={setPage} setSize={setSize}/>
   </div>;
 }

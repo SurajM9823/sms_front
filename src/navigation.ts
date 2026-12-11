@@ -12,7 +12,7 @@ const tabs: Partial<Record<NavSection, string[]>> = {
   employees: ['list', 'birthdays', 'daily', 'field'],
   sms: ['campaigns', 'automation', 'history', 'templates', 'gateway', 'schedule'],
   settings: ['gateway', 'roles', 'general'],
-  reports: ['visits', 'sales', 'sms', 'daily', 'field', 'branchwise'],
+  reports: ['overview', 'customers', 'inquiries', 'visits', 'sales', 'sms', 'daily', 'field', 'branchwise', 'projects', 'work', 'site-visits', 'followups'],
 };
 export interface NavigationRoute {
   section: NavSection;
