@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Send,
   RefreshCw,
@@ -12,7 +12,7 @@ import {
   Printer,
   Users,
 } from 'lucide-react';
-import { get, mutate } from '../api/workspace';
+import { Directory, EmployeeRecord, get, mutate } from '../api/workspace';
 import { useApp } from '../context/AppContext';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Tabs } from '../components/ui/Tabs';
@@ -54,6 +54,32 @@ interface CampaignRecipient {
   meta: string;
 }
 
+interface CampaignCustomerRecord {
+  id: number;
+  name: string;
+  mobile: string;
+  branch: { id: number };
+}
+
+interface CampaignQueueStatus {
+  worker: { online: boolean };
+  gateway: { ready: boolean; error: string };
+  campaigns: { id: number; counts: Record<string, number> }[];
+}
+
+async function getAllPages<T>(path: string, query: Record<string, string>, signal: AbortSignal) {
+  const results: T[] = [];
+  let page = 1;
+  let totalPages = 1;
+  do {
+    const data = await get<Directory<T>>(path, { ...query, page, page_size: 100 }, signal);
+    results.push(...data.results);
+    totalPages = data.total_pages;
+    page += 1;
+  } while (page <= totalPages && !signal.aborted);
+  return results;
+}
+
 export const SmsManagementPage: React.FC = () => {
   const {
     state,
@@ -72,16 +98,26 @@ export const SmsManagementPage: React.FC = () => {
   const todayKey = toDateKey();
   const tab: SmsTab = ['campaigns', 'automation', 'history', 'templates'].includes(activeSubTab || '') ? activeSubTab as SmsTab : 'campaigns';
   const [gateway, setGateway] = useState<{ enabled: boolean; has_token: boolean; sender_id: string; provider_name: string } | null>(null);
+  const [gatewayLoading, setGatewayLoading] = useState(true);
+  const [gatewayError, setGatewayError] = useState('');
+  const [gatewayRetry, setGatewayRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    setGatewayLoading(true);
+    setGatewayError('');
     get<{ enabled: boolean; has_token: boolean; sender_id: string; provider_name: string }>('sms/settings', {}, controller.signal)
       .then((data) => { if (!controller.signal.aborted) setGateway(data); })
-      .catch(() => {});
+      .catch((error) => { if (!controller.signal.aborted) setGatewayError(error instanceof Error ? error.message : 'Unable to load SMS gateway settings.'); })
+      .finally(() => { if (!controller.signal.aborted) setGatewayLoading(false); });
     return () => controller.abort();
-  }, []);
+  }, [gatewayRetry]);
   const setTab = (tab: SmsTab) => navigate('sms', tab);
 
   // --- Campaign State ---
+  const [recipientDirectory, setRecipientDirectory] = useState<{ customers: CampaignCustomerRecord[]; employees: EmployeeRecord[] }>({ customers: [], employees: [] });
+  const [recipientsLoading, setRecipientsLoading] = useState(true);
+  const [recipientsError, setRecipientsError] = useState('');
+  const [recipientsRetry, setRecipientsRetry] = useState(0);
   const [audienceType, setAudienceType] = useState<AudienceType>('all_people');
   const [campaignBranch, setCampaignBranch] = useState<string>(
     effectiveBranchId === 'all' ? 'all' : effectiveBranchId
@@ -94,40 +130,103 @@ export const SmsManagementPage: React.FC = () => {
     'Dear {recipient_name}, thank you for staying connected with {company_name} ({branch_name}).'
   );
   const [confirmSendOpen, setConfirmSendOpen] = useState(false);
+  const [campaignSending, setCampaignSending] = useState(false);
+  const [campaignSendError, setCampaignSendError] = useState('');
+  const campaignRequest = useRef<{ fingerprint: string; requestId: string } | null>(null);
   const [lastCampaignResult, setLastCampaignResult] = useState<{
+    mode: 'demo' | 'live';
     sentCount: number;
     failedCount: number;
     timestamp: string;
+    campaignId?: number;
+    counts?: Record<string, number>;
+    workerOnline?: boolean;
+    gatewayError?: string;
+    statusError?: string;
   } | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setRecipientsLoading(true);
+    setRecipientsError('');
+    Promise.all([
+      getAllPages<CampaignCustomerRecord>('customers', { status: 'Active' }, controller.signal),
+      getAllPages<EmployeeRecord>('employees', { status: 'Active' }, controller.signal),
+    ])
+      .then(([customers, employees]) => {
+        if (!controller.signal.aborted) setRecipientDirectory({ customers, employees });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setRecipientsError(error instanceof Error ? error.message : 'Unable to load SMS recipients.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRecipientsLoading(false);
+      });
+    return () => controller.abort();
+  }, [recipientsRetry]);
+
+  const liveCampaignId = lastCampaignResult?.mode === 'live' ? lastCampaignResult.campaignId : undefined;
+  useEffect(() => {
+    if (!liveCampaignId) return;
+    const controller = new AbortController();
+    const refresh = () => {
+      get<CampaignQueueStatus>('sms/queue', { campaign: String(liveCampaignId) }, controller.signal)
+        .then((status) => {
+          if (controller.signal.aborted) return;
+          const campaign = status.campaigns.find((row) => row.id === liveCampaignId);
+          setLastCampaignResult((current) => current?.campaignId === liveCampaignId
+            ? {
+                ...current,
+                counts: campaign?.counts ?? current.counts,
+                workerOnline: status.worker.online,
+                gatewayError: status.gateway.ready ? '' : status.gateway.error || 'The SMS gateway is not ready.',
+                statusError: '',
+              }
+            : current);
+        })
+        .catch((error) => {
+          if (!controller.signal.aborted) {
+            setLastCampaignResult((current) => current?.campaignId === liveCampaignId
+              ? { ...current, statusError: error instanceof Error ? error.message : 'Unable to refresh campaign status.' }
+              : current);
+          }
+        });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 5000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [liveCampaignId]);
 
   useEffect(() => {
     if (!currentPermissions.viewAllBranches) {
       setCampaignBranch(effectiveBranchId);
     } else if (effectiveBranchId !== 'all') {
       setCampaignBranch(effectiveBranchId);
+    } else {
+      setCampaignBranch((current) => current === 'all' || state.branches.some((branch) => branch.id === current) ? current : 'all');
     }
-  }, [effectiveBranchId, currentPermissions.viewAllBranches]);
+  }, [effectiveBranchId, currentPermissions.viewAllBranches, state.branches]);
 
   // Full recipient pool scoped by role + selected branch + audience (Customers, Employees, or All People)
   const fullAudiencePool = useMemo<CampaignRecipient[]>(() => {
-    const customerList: CampaignRecipient[] = state.customers.map((c) => ({
+    const customerList: CampaignRecipient[] = recipientDirectory.customers.map((c) => ({
       id: `cust:${c.id}`,
       name: c.name,
       mobile: c.mobile,
-      branchId: c.branchId,
+      branchId: String(c.branch.id),
       kind: 'Customer',
-      meta: `Customer · ${getBranchName(c.branchId)}`,
+      meta: `Customer · ${getBranchName(String(c.branch.id))}`,
     }));
 
-    const employeeList: CampaignRecipient[] = state.employees
+    const employeeList: CampaignRecipient[] = recipientDirectory.employees
       .filter((e) => e.status === 'Active')
       .map((e) => ({
         id: `emp:${e.id}`,
-        name: e.fullName,
-        mobile: e.mobile,
-        branchId: e.branchId,
+        name: e.full_name,
+        mobile: e.phone,
+        branchId: String(e.branch.id),
         kind: 'Employee',
-        meta: `Employee (${e.designation}) · ${getBranchName(e.branchId)}`,
+        meta: `Employee (${e.designation.name}) · ${getBranchName(String(e.branch.id))}`,
       }));
 
     let combined: CampaignRecipient[];
@@ -158,8 +257,7 @@ export const SmsManagementPage: React.FC = () => {
     });
   }, [
     audienceType,
-    state.customers,
-    state.employees,
+    recipientDirectory,
     campaignBranch,
     effectiveBranchId,
     currentPermissions.viewAllBranches,
@@ -287,35 +385,73 @@ export const SmsManagementPage: React.FC = () => {
   ]);
 
   const handleConfirmCampaignSend = async () => {
-    if (gateway?.enabled && gateway?.has_token) {
-      try {
-        await mutate('sms/messages', {
-          recipients: selectedRecipientObjects.map((r) => r.mobile),
-          message: campaignMessage,
-          scheduled_at: null,
-          request_id: crypto.randomUUID(),
-        });
-      } catch {
-        // Fall through to local result feedback if needed
-      }
+    if (campaignSending) return;
+    setCampaignSendError('');
+    if (gatewayLoading) {
+      setCampaignSendError('Wait for SMS gateway settings to finish loading before sending.');
+      setConfirmSendOpen(false);
+      return;
     }
-    const result = sendCampaignSms({
-      recipients: selectedRecipientObjects.map((r) => ({
-        id: r.id.split(':')[1] ?? r.id,
-        name: r.name,
-        mobile: r.mobile,
-        branchId: r.branchId,
-      })),
-      messageTemplate: campaignMessage,
-      branchId: campaignBranch === 'all' ? state.branches[0]?.id ?? 'br-ktm' : campaignBranch,
-    });
-    setLastCampaignResult({
-      ...result,
-      timestamp: new Date().toISOString(),
-    });
+    if (gatewayError || !gateway) {
+      setCampaignSendError(`Cannot verify SMS gateway settings: ${gatewayError || 'settings are unavailable.'}`);
+      setConfirmSendOpen(false);
+      return;
+    }
+    setCampaignSending(true);
+    if (gateway.enabled && gateway.has_token) {
+      const payload = {
+        audience: 'selected',
+        recipients: selectedRecipientObjects.map((r) => r.mobile),
+        message: campaignMessage,
+        branch: campaignBranch === 'all' ? null : campaignBranch,
+        scheduled_at: null,
+      };
+      const fingerprint = JSON.stringify(payload);
+      if (!campaignRequest.current || campaignRequest.current.fingerprint !== fingerprint) {
+        campaignRequest.current = { fingerprint, requestId: crypto.randomUUID() };
+      }
+      try {
+        const result = await mutate<{ created: number; campaign_id: number }>('sms/messages', {
+          ...payload,
+          request_id: campaignRequest.current.requestId,
+        });
+        campaignRequest.current = null;
+        setLastCampaignResult({
+          mode: 'live',
+          sentCount: result.created,
+          failedCount: 0,
+          campaignId: result.campaign_id,
+          timestamp: new Date().toISOString(),
+        });
+        window.dispatchEvent(new Event('sms-queue-updated'));
+      } catch (error) {
+        setCampaignSendError(`Live SMS could not be confirmed: ${error instanceof Error ? error.message : 'Request failed.'} Check SMS history before retrying.`);
+        setConfirmSendOpen(false);
+        setCampaignSending(false);
+        return;
+      }
+    } else {
+      const result = sendCampaignSms({
+        recipients: selectedRecipientObjects.map((r) => ({
+          id: r.id.split(':')[1] ?? r.id,
+          name: r.name,
+          mobile: r.mobile,
+          branchId: r.branchId,
+        })),
+        messageTemplate: campaignMessage,
+        branchId: campaignBranch === 'all' ? state.branches[0]?.id ?? 'br-ktm' : campaignBranch,
+      });
+      campaignRequest.current = null;
+      setLastCampaignResult({
+        mode: 'demo',
+        ...result,
+        timestamp: new Date().toISOString(),
+      });
+    }
     setConfirmSendOpen(false);
     setSendToAllMode(false);
     setSelectedIds([]);
+    setCampaignSending(false);
   };
 
   // --- Automation Local Draft State ---
@@ -501,23 +637,25 @@ export const SmsManagementPage: React.FC = () => {
       <div className="bg-white border border-slate-200 rounded-[6px] px-3.5 py-2 flex items-center justify-between gap-3 text-[12.5px] no-print">
         <div className="flex items-center gap-2 text-slate-700">
           <Info className={`w-4 h-4 shrink-0 ${gateway?.enabled && gateway?.has_token ? 'text-[#16a34a]' : 'text-[#1E3A8A]'}`} />
-          {gateway?.enabled && gateway?.has_token ? (
+          {gatewayLoading ? (
+            <span>Loading SMS gateway status...</span>
+          ) : gatewayError ? (
+            <span role="alert">
+              <strong className="font-medium text-[#B91C1C]">SMS Gateway Status Unavailable:</strong>{' '}
+              {gatewayError}{' '}
+              <button type="button" className="underline" onClick={() => setGatewayRetry((value) => value + 1)}>Retry</button>
+            </span>
+          ) : gateway?.enabled && gateway?.has_token ? (
             <span>
               <strong className="font-medium text-[#15803d]">Live SMS Mode ({gateway.provider_name || 'Sparrow SMS'}):</strong>{' '}
-              SMS gateway is connected and enabled.
+              Gateway enabled. Campaigns are queued for the SMS worker; handset delivery is not confirmed by queue acceptance.
             </span>
           ) : gateway ? (
             <span>
               <strong className="font-medium text-[#0F172A]">SMS Gateway Disabled:</strong>{' '}
               Enable the SMS gateway and save your API token in Settings → SMS Gateway to send live messages.
             </span>
-          ) : (
-            <span>
-              <strong className="font-medium text-[#0F172A]">Demo SMS Mode:</strong> No live SMS
-              gateway is connected. Messages are simulated locally and logged as{' '}
-              <span className="font-medium text-[#0F172A]">(Demo)</span>.
-            </span>
-          )}
+          ) : null}
         </div>
         <span className="text-[12px] text-slate-500 hidden sm:inline whitespace-nowrap">
           Sender ID:{' '}
@@ -543,27 +681,39 @@ export const SmsManagementPage: React.FC = () => {
       {/* TAB 1: CAMPAIGNS */}
       {tab === 'campaigns' && (
         <div className="space-y-4">
+          {campaignSendError && (
+            <p role="alert" className="bg-red-50 border border-red-200 rounded-[6px] px-4 py-3 text-[13px] text-red-800">
+              {campaignSendError}
+            </p>
+          )}
           {lastCampaignResult && (
             <div className="bg-white border border-slate-200 rounded-[6px] px-4 py-3 flex items-center justify-between gap-3">
               <div className="text-[13px] text-[#0F172A]">
-                Campaign completed (Demo):{' '}
-                <strong className="text-[#15803D] tabular-nums">
-                  {lastCampaignResult.sentCount} sent
-                </strong>
-                {lastCampaignResult.failedCount > 0 && (
+                {lastCampaignResult.mode === 'demo' ? (
                   <>
-                    ,{' '}
-                    <strong className="text-[#B91C1C] tabular-nums">
-                      {lastCampaignResult.failedCount} failed
-                    </strong>
+                    Campaign completed (Demo):{' '}
+                    <strong className="text-[#15803D] tabular-nums">{lastCampaignResult.sentCount} simulated</strong>
+                    {lastCampaignResult.failedCount > 0 && <> · <strong className="text-[#B91C1C] tabular-nums">{lastCampaignResult.failedCount} failed</strong></>}.
+                  </>
+                ) : (
+                  <>
+                    Live campaign #{lastCampaignResult.campaignId} saved: <strong>{lastCampaignResult.sentCount} messages queued on the server</strong>.
+                    {lastCampaignResult.counts && (
+                      <span className="block mt-1 text-slate-600">
+                        Pending {lastCampaignResult.counts.Pending || 0} · Sending {lastCampaignResult.counts.Sending || 0} · Accepted by provider {lastCampaignResult.counts.Queued || 0} · Failed {lastCampaignResult.counts.Failed || 0} · Unknown {lastCampaignResult.counts.Unknown || 0}
+                      </span>
+                    )}
+                    {lastCampaignResult.workerOnline === false && <span className="block mt-1 text-amber-800">SMS worker offline. Messages will stay pending until the worker starts.</span>}
+                    {lastCampaignResult.workerOnline === true && <span className="block mt-1 text-green-800">SMS worker is online. “Accepted by provider” does not confirm handset delivery.</span>}
+                    {lastCampaignResult.gatewayError && <span role="alert" className="block mt-1 text-red-800">{lastCampaignResult.gatewayError}</span>}
+                    {lastCampaignResult.statusError && <span role="alert" className="block mt-1 text-red-800">Could not refresh live status: {lastCampaignResult.statusError}</span>}
                   </>
                 )}
-                .
               </div>
               <div className="flex items-center gap-2">
-                <Button size="sm" variant="secondary" onClick={() => setTab('history')}>
-                  View in History
-                </Button>
+                {lastCampaignResult.mode === 'demo' && (
+                  <Button size="sm" variant="secondary" onClick={() => setTab('history')}>View in History</Button>
+                )}
                 <button
                   type="button"
                   onClick={() => setLastCampaignResult(null)}
@@ -703,7 +853,15 @@ export const SmsManagementPage: React.FC = () => {
               </div>
 
               <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto flex-1">
-                {recipientPagination.paginatedItems.length === 0 ? (
+              {recipientsLoading ? (
+                <EmptyState title="Loading customers and employees..." />
+              ) : recipientsError ? (
+                <EmptyState
+                  title="Unable to load recipients"
+                  description={recipientsError}
+                  action={<Button size="sm" variant="secondary" onClick={() => setRecipientsRetry((value) => value + 1)}>Retry</Button>}
+                />
+              ) : recipientPagination.paginatedItems.length === 0 ? (
                   <EmptyState title="No recipients match current filters" />
                 ) : (
                   recipientPagination.paginatedItems.map((item) => {
@@ -1207,9 +1365,9 @@ export const SmsManagementPage: React.FC = () => {
       {/* Confirm Campaign Send */}
       <ConfirmDialog
         open={confirmSendOpen}
-        title="Confirm SMS Campaign (Demo)"
+        title={gateway?.enabled && gateway?.has_token ? 'Confirm Live SMS Campaign' : 'Confirm SMS Campaign (Demo)'}
         message={`Send personalized SMS to ${selectedRecipientObjects.length} recipient${selectedRecipientObjects.length > 1 ? 's' : ''} (${[audienceCounts.customers > 0 ? `${audienceCounts.customers} customer${audienceCounts.customers > 1 ? 's' : ''}` : '', audienceCounts.employees > 0 ? `${audienceCounts.employees} employee${audienceCounts.employees > 1 ? 's' : ''}` : ''].filter(Boolean).join(' & ')}) in ${getBranchName(campaignBranch)}? Each person will receive their own name automatically.`}
-        confirmLabel={`Send to ${selectedRecipientObjects.length}`}
+        confirmLabel={campaignSending ? 'Sending...' : `Send to ${selectedRecipientObjects.length}`}
         variant="primary"
         onConfirm={handleConfirmCampaignSend}
         onCancel={() => setConfirmSendOpen(false)}

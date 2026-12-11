@@ -11,11 +11,12 @@ let attempts: unknown[];
 let testStatus: string;
 let creditsFail: boolean;
 let testNetworkFail: boolean;
+let campaignFail: boolean;
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}});
 
 beforeEach(() => { window.history.replaceState(null, '', '/');
   config = {provider: 'sparrow', provider_name: 'Sparrow SMS', api_endpoint: 'https://api.sparrowsms.com/v2/sms/', sender_id: 'School', enabled: true, has_token: true, can_manage: true, updated_at: null};
-  requests = []; attempts = []; testStatus = 'Queued'; creditsFail = false; testNetworkFail = false; localStorage.clear();
+  requests = []; attempts = []; testStatus = 'Queued'; creditsFail = false; testNetworkFail = false; campaignFail = false; localStorage.clear();
   vi.stubGlobal('crypto', {randomUUID: vi.fn(() => 'a0e9d645-9137-4a78-b921-1bc0f829de38')});
   vi.stubGlobal('fetch', vi.fn(async (input: string, options?: RequestInit) => {
     const path = new URL(String(input), 'http://localhost').pathname;
@@ -25,6 +26,10 @@ beforeEach(() => { window.history.replaceState(null, '', '/');
     if (path === '/api/auth/csrf/') return json({csrfToken: 'csrf-token'});
     if (path === '/api/workspace/sales/') return json({results: [], count: 0, page: 1, page_size: 100, total_pages: 1});
     if (path === '/api/workspace/bootstrap/') return json({permissions: {manage_branches: true, manage_employees: true, view_all_branches: true}, branches: [], employees: [], roles: [], designations: []});
+    if (path === '/api/workspace/customers/') return json({results: [{id: 21, name: 'Campaign Customer', mobile: '9800000021', address: '', notes: '', branch: {id: 1}, created_at: '2026-12-11T00:00:00Z'}], count: 1, page: 1, page_size: 100, total_pages: 1});
+    if (path === '/api/workspace/employees/') return json({results: [{id: 31, employee_code: 'E31', first_name: 'Campaign', last_name: 'Employee', full_name: 'Campaign Employee', email: '', username: 'campaign.employee', user_id: 41, branch: {id: 1, name: 'Main'}, role: null, designation: {id: 1, name: 'Staff'}, phone: '9800000031', department: '', joined_on: null, date_of_birth: null, daily_report_required: false, address: '', status: 'Active'}], count: 1, page: 1, page_size: 100, total_pages: 1});
+    if (path === '/api/workspace/sms/messages/' && method === 'POST') return campaignFail ? json({error: 'Sparrow sender is not approved.'}, 400) : json({created: 2, campaign_id: 55}, 201);
+    if (path === '/api/workspace/sms/queue/') return json({worker: {online: false}, gateway: {ready: true, error: ''}, campaigns: [{id: 55, counts: {Pending: 2}}]});
     if (path === '/api/workspace/sms/settings/') {
       if (method === 'PATCH') config = {...config, sender_id: body.sender_id, enabled: body.enabled, has_token: body.clear_token ? false : config.has_token || !!body.token};
       return json(config);
@@ -135,6 +140,42 @@ describe('SMS settings and trimmed settings navigation', () => {
     const request = requests.find(request => request.method === 'PATCH')!;
     expect(request.body.clear_token).toBe(true);
     expect(request.body.enabled).toBe(false);
+  });
+
+  it('loads live customer and employee recipients and reports worker queue status without demo delivery claims', async () => {
+    render(<App />);
+    await screen.findByRole('heading', {name: 'Dashboard'});
+    fireEvent.click(screen.getAllByRole('link', {name: 'SMS Management'})[0]);
+    await waitFor(() => expect(requests.some(request => request.path === '/api/workspace/customers/')).toBe(true));
+    await waitFor(() => expect(requests.some(request => request.path === '/api/workspace/employees/')).toBe(true));
+    await screen.findByText('Campaign Customer');
+    await screen.findByText('Campaign Employee');
+    fireEvent.click(screen.getByRole('checkbox', {name: /Send to all \(2\)/}));
+    fireEvent.click(screen.getByRole('button', {name: 'Send SMS (2)'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Send to 2'}));
+    await screen.findByText('SMS worker offline. Messages will stay pending until the worker starts.');
+    expect(requests.find(request => request.path.endsWith('/sms/messages/') && request.method === 'POST')?.body).toMatchObject({
+      audience: 'selected',
+      recipients: ['9800000021', '9800000031'],
+      message: expect.any(String),
+      request_id: expect.any(String),
+    });
+    expect(screen.queryByText(/Delivered \(Demo\)/)).toBeNull();
+  });
+
+  it('surfaces live campaign errors and does not report simulated delivery', async () => {
+    campaignFail = true;
+    render(<App />);
+    await screen.findByRole('heading', {name: 'Dashboard'});
+    fireEvent.click(screen.getAllByRole('link', {name: 'SMS Management'})[0]);
+    await screen.findByText('Campaign Customer');
+    await screen.findByText('Campaign Employee');
+    fireEvent.click(screen.getByRole('checkbox', {name: /Send to all \(2\)/}));
+    fireEvent.click(screen.getByRole('button', {name: 'Send SMS (2)'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Send to 2'}));
+    await screen.findByText(/Sparrow sender is not approved/);
+    expect(screen.queryByText(/Campaign completed \(Demo\)/)).toBeNull();
+    expect(requests.filter(request => request.path.endsWith('/sms/messages/') && request.method === 'POST')).toHaveLength(1);
   });
 });
 
