@@ -11,14 +11,14 @@ export function projectPayload(f:ProjectFields){return {...f,...Object.fromEntri
 export function ProjectForm({value:f,onChange:set,catalog,customers}:{value:ProjectFields;onChange:(f:ProjectFields)=>void;catalog:Catalog;customers:{id:number;name:string;mobile:string}[]}){
  const w=useWorkspace();
  const field=(key:keyof ProjectFields,label:string,type='text',required=false)=>(
-  <label className="block text-xs font-medium text-slate-700" key={key}>
-   {label}
+  <label className="block text-[12.5px] font-medium text-slate-700" key={key}>
+   {label}{required&&<span className="text-red-500 ml-0.5">*</span>}
    <input aria-label={label} className={inputBaseClass} type={type} required={required} min={type==='number'?0:undefined} step={type==='number'?'0.01':undefined} value={f[key]} onChange={e=>set({...f,[key]:e.target.value})}/>
   </label>
  );
  const select=(key:keyof ProjectFields,label:string,options:{id:number|string;name:string}[],required=false)=>(
-  <label className="block text-xs font-medium text-slate-700" key={key}>
-   {label}
+  <label className="block text-[12.5px] font-medium text-slate-700" key={key}>
+   {label}{required&&<span className="text-red-500 ml-0.5">*</span>}
    <select aria-label={label} className={inputBaseClass} required={required} value={f[key]} onChange={e=>set({...f,[key]:e.target.value,...(key==='branch'?{assigned_employee:''}:{})})}>
     <option value="">Select {label.toLowerCase()}</option>
     {options.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}

@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {get} from '../api/workspace';
+import {Directory, get} from '../api/workspace';
 import {useApp} from '../context/AppContext';
 import {useWorkspace} from '../context/WorkspaceContext';
 import {PageHeader} from '../components/ui/PageHeader';
@@ -23,16 +23,26 @@ export function DashboardPage() {
   const [to, setTo] = useState(() => dateKey(new Date()));
   const [branch, setBranch] = useState('all');
   const [data, setData] = useState<Overview | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [revision, setRevision] = useState(0);
+  const [projects, setProjects] = useState<{id: number; status: string}[]>([]);
+  const [workItems, setWorkItems] = useState<{id: number; status: string; overdue: boolean}[]>([]);
   useEffect(() => {if (!workspace.loading && workspace.data) setBranch(effectiveBranchId);}, [effectiveBranchId, workspace.loading, workspace.data]);
   useEffect(() => {
     const controller = new AbortController(); setLoading(true); setError(''); setData(null);
     if (workspace.loading) return () => controller.abort();
     if (workspace.error || !workspace.data) {setError(workspace.error || 'Unable to load workspace. Please retry.'); setLoading(false); return () => controller.abort();}
     if (!from || !to) {setError('Choose both overview dates.'); setLoading(false); return () => controller.abort();}
-    get<Overview>('crm/overview', {from, to, branch}, controller.signal).then(result => {
+    const branchParam = branch !== 'all' ? {branch} : {};
+    Promise.all([
+      get<Overview>('crm/overview', {from, to, branch}, controller.signal),
+      get<Directory<{id: number; status: string}>>('projects', {...branchParam, page_size: 100}, controller.signal).catch(() => null),
+      get<Directory<{id: number; status: string; overdue: boolean}>>('work', {...branchParam, page_size: 100}, controller.signal).catch(() => null),
+    ]).then(([result, projectDir, workDir]) => {
       if (!controller.signal.aborted) {
         if (!result.conversion || !Array.isArray(result.stages) || !result.follow_ups || !Array.isArray(result.recent_sales)) throw new Error('The CRM overview is unavailable. Update the backend and retry.');
-        setData(result); setLoading(false);
+        setData(result);
+        setProjects(Array.isArray(projectDir?.results) ? projectDir.results : []);
+        setWorkItems(Array.isArray(workDir?.results) ? workDir.results : []);
+        setLoading(false);
       }
     }).catch(error => {if (!controller.signal.aborted) {setError(message(error)); setLoading(false);}});
     return () => controller.abort();
@@ -71,7 +81,57 @@ export function DashboardPage() {
         {label: 'Recorded sales', value: data.sales.count, run: () => navigate('sales')},
         {label: 'Recorded sales value', value: `NPR ${data.sales.total}`, run: () => navigate('sales')},
       ].map(item => <button type="button" key={item.label} onClick={item.run} className="text-left bg-white border rounded p-4 hover:border-blue-400"><div className="text-xs text-slate-500">{item.label}</div><strong className="block text-xl mt-1 break-words">{item.value}</strong></button>)}</div>
-      <div className="grid lg:grid-cols-2 gap-3"><section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">Current outcomes for inquiries registered in this period</h2><div className="flex flex-wrap gap-6 text-sm"><span>Won: <strong>{data.conversion.won}</strong></span><span>Lost: <strong>{data.conversion.lost}</strong></span><span>Finalized conversion: <strong>{data.conversion.rate === null ? 'N/A' : `${data.conversion.rate}%`}</strong></span></div><p className="text-xs text-slate-500">Won ÷ (Won + Lost). Open and On Hold inquiries are excluded. This uses current outcomes of the registration cohort, not outcomes as they stood at the end of a past period.</p><div className="overflow-x-auto border border-slate-200 rounded-[4px]"><table className="w-full text-left text-[12.5px] border-collapse"><thead className="bg-[#0e6b6e] text-white"><tr className="divide-x divide-[#0a5457]"><th className="px-3 py-2 font-medium">Inquiry stage</th><th className="px-3 py-2 font-medium text-right">Count</th></tr></thead><tbody className="divide-y divide-slate-200">{data.stages.map(row => <tr key={row.stage} className="divide-x divide-slate-200 hover:bg-slate-50/80"><td className="px-3 py-2">{row.stage}</td><td className="px-3 py-2 text-right tabular-nums">{row.count}</td></tr>)}</tbody></table></div></section></div>
+      <div className="grid lg:grid-cols-2 gap-3">
+        <section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">Current outcomes for inquiries registered in this period</h2><div className="flex flex-wrap gap-6 text-sm"><span>Won: <strong>{data.conversion.won}</strong></span><span>Lost: <strong>{data.conversion.lost}</strong></span><span>Finalized conversion: <strong>{data.conversion.rate === null ? 'N/A' : `${data.conversion.rate}%`}</strong></span></div><p className="text-xs text-slate-500">Won ÷ (Won + Lost). Open and On Hold inquiries are excluded. This uses current outcomes of the registration cohort, not outcomes as they stood at the end of a past period.</p><div className="overflow-x-auto border border-slate-200 rounded-[4px]"><table className="w-full text-left text-[12.5px] border-collapse"><thead className="bg-[#0e6b6e] text-white"><tr className="divide-x divide-[#0a5457]"><th className="px-3 py-2 font-medium">Inquiry stage</th><th className="px-3 py-2 font-medium text-right">Count</th></tr></thead><tbody className="divide-y divide-slate-200">{data.stages.map(row => <tr key={row.stage} className="divide-x divide-slate-200 hover:bg-slate-50/80"><td className="px-3 py-2">{row.stage}</td><td className="px-3 py-2 text-right tabular-nums">{row.count}</td></tr>)}</tbody></table></div></section>
+        <div className="space-y-3">
+          <section className="bg-white border rounded p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">Project status</h2>
+              <Button size="sm" variant="secondary" onClick={() => navigate('projects')}>Open Projects</Button>
+            </div>
+            <div className="overflow-x-auto border border-slate-200 rounded-[4px]">
+              <table className="w-full text-left text-[12.5px] border-collapse">
+                <thead className="bg-[#0e6b6e] text-white"><tr className="divide-x divide-[#0a5457]"><th className="px-3 py-2 font-medium">Project status</th><th className="px-3 py-2 font-medium text-right">Count</th></tr></thead>
+                <tbody className="divide-y divide-slate-200">
+                  {['Planned', 'Active', 'On Hold', 'Completed', 'Cancelled'].map(status => (
+                    <tr key={status} className="divide-x divide-slate-200 hover:bg-slate-50/80">
+                      <td className="px-3 py-2">{status}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{projects.filter(p => p.status === status).length}</td>
+                    </tr>
+                  ))}
+                  <tr className="divide-x divide-slate-200 bg-slate-50 font-semibold">
+                    <td className="px-3 py-2">Total projects</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{projects.length}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section className="bg-white border rounded p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">Field &amp; site visit status</h2>
+              <Button size="sm" variant="secondary" onClick={() => navigate('work')}>Open Visits &amp; Tasks</Button>
+            </div>
+            <div className="overflow-x-auto border border-slate-200 rounded-[4px]">
+              <table className="w-full text-left text-[12.5px] border-collapse">
+                <thead className="bg-[#0e6b6e] text-white"><tr className="divide-x divide-[#0a5457]"><th className="px-3 py-2 font-medium">Visit / task status</th><th className="px-3 py-2 font-medium text-right">Count</th></tr></thead>
+                <tbody className="divide-y divide-slate-200">
+                  {['Assigned', 'In Progress', 'Submitted', 'Approved', 'Returned', 'Cancelled'].map(status => (
+                    <tr key={status} className="divide-x divide-slate-200 hover:bg-slate-50/80">
+                      <td className="px-3 py-2">{status}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{workItems.filter(w => w.status === status).length}</td>
+                    </tr>
+                  ))}
+                  <tr className="divide-x divide-slate-200 hover:bg-slate-50/80 text-red-700 font-medium">
+                    <td className="px-3 py-2">Overdue</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{workItems.filter(w => w.overdue).length}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
       <section className="space-y-3"><div className="flex flex-wrap gap-3 items-center"><h2 className="text-sm font-semibold">Outstanding follow-ups now · all dates</h2><Button size="sm" onClick={() => navigate('customers', 'followups')}>Pending work: {data.follow_ups.pending}</Button><Button size="sm" onClick={() => navigate('customers', 'overdue')}>Overdue work: {data.follow_ups.overdue}</Button></div><p className="text-xs text-slate-500">These counts ignore the selected registration/sales period so older overdue work remains visible. Branch selection still applies. Refresh to update due status.</p><div className="grid lg:grid-cols-2 gap-3">{followUps('Oldest overdue follow-ups', data.follow_ups.oldest_overdue)}{followUps('Upcoming follow-ups', data.follow_ups.upcoming)}</div></section>
       <div className="grid lg:grid-cols-2 gap-3"><section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">Recent sales in this period</h2>{data.recent_sales.length ? data.recent_sales.map(row => <div key={row.id} className="border-t pt-2 text-sm"><button type="button" className="text-blue-900 hover:underline font-medium" onClick={() => openCustomer(row.customer_id, 'sales')}>{row.customer_name}</button><div>{row.reference} · NPR {row.amount}</div><div className="text-xs text-slate-500">{row.date} · {row.branch_name}</div></div>) : <p className="text-sm text-slate-500">No recorded sales in this period.</p>}</section><section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">Recent customer activity in this period</h2>{data.recent_activities.length ? data.recent_activities.map(row => <div key={row.id} className="border-t pt-2 text-sm"><button type="button" className="text-blue-900 hover:underline font-medium" onClick={() => openCustomer(row.customer_id, 'activities')}>{row.customer_name}</button><div>{row.type}</div><div className="text-xs text-slate-500">{new Date(row.occurred_at).toLocaleString()} · {row.branch_name}</div></div>) : <p className="text-sm text-slate-500">No recorded customer activity in this period.</p>}</section></div>
     </>}

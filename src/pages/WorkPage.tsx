@@ -6,7 +6,8 @@ import {useAuth} from '../context/AuthContext';
 import {useRoute, visitUrl} from '../navigation';
 import {Button} from '../components/ui/Button';
 import {PageHeader} from '../components/ui/PageHeader';
-import {Modal} from '../components/ui/Modal';
+import {Drawer} from '../components/ui/Drawer';
+import {inputBaseClass, textareaBaseClass} from '../components/ui/FormControls';
 import {useDirectory, LiveTable, ServerPagination, TextField, Notice, ExportActions, FilterCard, filterControlClass} from '../components/WorkspaceUI';
 import {projectCustomers} from '../components/ProjectForm';
 
@@ -25,7 +26,7 @@ export function localInput(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}T${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`;
 }
 export function Choice({label, value, onChange, options, required=false}: {label: string; value: string; onChange: (value:string)=>void; options: {id:string|number;name:string}[]; required?: boolean}) {
-  return <label className="block text-sm">{label}<select required={required} className="block border rounded p-2 w-full" value={value} onChange={e=>onChange(e.target.value)}><option value="">{required?'Choose…':'All / none'}</option>{options.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>;
+  return <label className="block text-[12.5px] font-medium text-slate-700">{label}{required&&<span className="text-red-500 ml-0.5">*</span>}<select aria-label={label} required={required} className={inputBaseClass} value={value} onChange={e=>onChange(e.target.value)}><option value="">{required?'Choose…':'All / none'}</option>{options.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>;
 }
 const choices=(values:string[])=>values.map(name=>({id:name,name}));
 
@@ -117,7 +118,7 @@ export function WorkPage() {
       {label:'Employee',cell:r=>r.assigned_employee.name},{label:'Status',cell:r=><>{r.status}{r.overdue&&<p className="text-red-700">Overdue</p>}</>},
       {label:'Due',cell:r=>new Date(r.due_at).toLocaleString()},{label:'Location',cell:r=>r.location}
     ]}/><ServerPagination data={directory.data} setPage={setPage} setSize={setSize}/>
-    <Modal open={open} onClose={()=>{if(!busy)setOpen(false)}} title="Add work / site visit" maxWidthClass="max-w-3xl"><form onSubmit={save} className="space-y-4"><Notice error={error}/><div className="grid md:grid-cols-2 gap-3">
+    <Drawer open={open} onClose={()=>{if(!busy)setOpen(false)}} title="Add work / site visit" widthClass="max-w-2xl"><form onSubmit={save} className="space-y-5"><Notice error={error}/><div className="grid sm:grid-cols-2 gap-4">
       <TextField label="Title / issue" required value={draft.title} onChange={v=>setDraft({...draft,title:v})}/>
       <Choice label="Work type" required value={draft.work_type} onChange={v=>setDraft({...draft,work_type:v})} options={choices(workTypes)}/>
       <Choice label="Customer" required value={draft.customer} onChange={v=>setDraft({...draft,customer:v,project:'',inquiry:''})} options={customers.map(c=>({id:c.id,name:`${c.name} · ${c.mobile}`}))}/>
@@ -128,8 +129,8 @@ export function WorkPage() {
       <Choice label="Priority" required value={draft.priority} onChange={v=>setDraft({...draft,priority:v})} options={choices(['High','Medium','Low'])}/>
       <TextField label="Due date and time" type="datetime-local" required value={draft.due_at} onChange={v=>setDraft({...draft,due_at:v})}/>
       <TextField label="Site location" value={draft.location} onChange={v=>setDraft({...draft,location:v})}/>
-      <label className="text-sm md:col-span-2">Instructions / issue description<textarea maxLength={4000} className="block w-full border rounded p-2" value={draft.instructions} onChange={e=>setDraft({...draft,instructions:e.target.value})}/></label>
-    </div><Button disabled={busy} type="submit" variant="primary">Save work</Button></form></Modal>
+      <label className="block text-[12.5px] font-medium text-slate-700 sm:col-span-2">Instructions / issue description<textarea maxLength={4000} rows={3} className={textareaBaseClass} value={draft.instructions} onChange={e=>setDraft({...draft,instructions:e.target.value})}/></label>
+    </div><div className="flex justify-end gap-2 pt-3 border-t border-slate-200"><Button disabled={busy} variant="secondary" onClick={()=>setOpen(false)}>Cancel</Button><Button disabled={busy} type="submit" variant="primary">{busy?'Saving...':'Save work'}</Button></div></form></Drawer>
   </div>;
 }
 
@@ -155,8 +156,8 @@ function WorkDetail({id}:{id:number}) {
     {action&&<form onSubmit={save} className="border-t pt-4 space-y-3"><h2 className="font-semibold">{labels[action]}</h2>
       {action==='reassign'&&<Choice label="New employee" required value={employee} onChange={setEmployee} options={workspace.data?.employees.filter(e=>e.branch_id===row.branch.id&&e.id!==row.assigned_employee.id&&e.status==='Active')||[]}/>}
       {action==='reschedule'&&<TextField label="New due date and time" required type="datetime-local" value={due} onChange={setDue}/>}
-      {action==='submit'&&<><label className="block text-sm">Work performed / outcome<textarea required maxLength={4000} className="block border rounded p-2 w-full" value={report.outcome} onChange={e=>setReport({...report,outcome:e.target.value})}/></label><TextField label="Actual visit / work time" required type="datetime-local" value={report.occurred_at} onChange={v=>setReport({...report,occurred_at:v})}/><TextField label="Next action" value={report.next_action} onChange={v=>setReport({...report,next_action:v})}/><TextField label="Next action date" type="date" value={report.next_date} onChange={v=>setReport({...report,next_date:v})}/></>}
-      <label className="block text-sm">Review notes / reason<textarea required={['return','reassign','reschedule','cancel'].includes(action)} maxLength={4000} className="block border rounded p-2 w-full" value={notes} onChange={e=>setNotes(e.target.value)}/></label><Button disabled={busy} type="submit" variant="primary">Confirm {action}</Button><Button disabled={busy} onClick={()=>setAction('')}>Cancel</Button>
+      {action==='submit'&&<><label className="block text-[12.5px] font-medium text-slate-700">Work performed / outcome<span className="text-red-500 ml-0.5">*</span><textarea aria-label="Work performed / outcome" required maxLength={4000} rows={3} className={textareaBaseClass} value={report.outcome} onChange={e=>setReport({...report,outcome:e.target.value})}/></label><TextField label="Actual visit / work time" required type="datetime-local" value={report.occurred_at} onChange={v=>setReport({...report,occurred_at:v})}/><TextField label="Next action" value={report.next_action} onChange={v=>setReport({...report,next_action:v})}/><TextField label="Next action date" type="date" value={report.next_date} onChange={v=>setReport({...report,next_date:v})}/></>}
+      <label className="block text-[12.5px] font-medium text-slate-700">Review notes / reason{['return','reassign','reschedule','cancel'].includes(action)&&<span className="text-red-500 ml-0.5">*</span>}<textarea aria-label="Review notes / reason" required={['return','reassign','reschedule','cancel'].includes(action)} maxLength={4000} rows={3} className={textareaBaseClass} value={notes} onChange={e=>setNotes(e.target.value)}/></label><div className="flex gap-2"><Button disabled={busy} type="submit" variant="primary">Confirm {action}</Button><Button disabled={busy} variant="secondary" onClick={()=>setAction('')}>Cancel</Button></div>
     </form>}</section>
     <section className="bg-white border rounded-lg p-5 space-y-3"><h2 className="font-semibold">Site photos and documents</h2><p className="text-sm">PNG, JPEG, WebP or PDF, up to 5 MB each. Downloads require access to this work.</p>{(row.attachments||[]).map(a=><p key={a.id}><a className="text-blue-800 underline" href={url(`work/${id}/attachments/${a.id}`)}>{a.name}</a></p>)}{!['Approved','Cancelled'].includes(row.status)&&<div className="flex flex-wrap gap-3"><input ref={fileInput} aria-label="Site photo or document" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf"/><Button disabled={busy} onClick={upload}>Upload attachment</Button></div>}</section>
     <section className="bg-white border rounded-lg p-5 space-y-3"><h2 className="font-semibold">Work and reassignment history</h2>{row.history.map(event=><article key={event.id} className="border-t pt-3"><strong>{event.action} · {event.actor}</strong><p>{new Date(event.created_at).toLocaleString()} · {event.snapshot.employee} · {event.snapshot.status}</p><p className="whitespace-pre-wrap">{event.notes}</p>{event.snapshot.outcome&&<p>{event.snapshot.outcome}</p>}</article>)}</section>

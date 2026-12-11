@@ -1,8 +1,11 @@
 import {ProjectWork} from './ProjectWork';
 import {visitUrl} from '../navigation';
 import React,{useEffect,useState} from 'react';
-import {get,mutate,Directory} from '../api/workspace';
+import {CheckCircle2} from 'lucide-react';
+import {get,mutate} from '../api/workspace';
 import {Button} from './ui/Button';
+import {StatusBadge} from './ui/StatusBadge';
+import {inputBaseClass,textareaBaseClass} from './ui/FormControls';
 import {ProjectForm,ProjectFields,emptyProject,projectPayload,projectCustomers,Catalog} from './ProjectForm';
 type P={id:number;name:string;customer:{id:number;name:string;mobile:string};branch:{id:number;name:string};project_type_id:number|null;stage_id:number|null;project_type:string|null;stage:string|null;assigned_employee:{id:number;name:string}|null;status:string;site_address:string;expected_quantity:string|null;quantity_unit:string;estimated_value:string|null;currency:string;expected_completion:string|null;notes:string;interested_materials:string[];contacts:{id:number;role:string;name:string;mobile:string;email:string;organization_name:string;address:string;notes:string}[];activities:{id:number;type:string;notes:string;occurred_at:string}[];stage_history:{id:number;from_stage:string;to_stage:string;reason:string;changed_at:string}[]};
 export function ProjectDetail({id,onClose}:{id:number;onClose:()=>void}){
@@ -11,9 +14,84 @@ export function ProjectDetail({id,onClose}:{id:number;onClose:()=>void}){
  const load=async()=>{const [p,k,c]=await Promise.all([get<P>(`projects/${id}`),get<Catalog>('project-catalogs'),projectCustomers()]);setP(p);setCatalog(k);setCustomers(c.some(x=>x.id===p.customer.id)?c:[p.customer,...c]);setPhase(p.stage||'');setF({...emptyProject,...Object.fromEntries(Object.keys(emptyProject).map(key=>[key,String((p as unknown as Record<string,unknown>)[key]??'')])),customer:String(p.customer.id),branch:String(p.branch.id),project_type:String(p.project_type_id||''),stage:String(p.stage_id||''),assigned_employee:String(p.assigned_employee?.id||'')});};
  useEffect(()=>{load().catch(e=>setError(e.message))},[id]);
  const run=async(action:()=>Promise<unknown>,message:string)=>{setBusy(true);setError('');try{await action();await load();setMessage(message)}catch(e){setError((e as Error).message)}finally{setBusy(false)}};
- const card='bg-white border rounded-lg p-5 space-y-4';
- return <div className="space-y-5"><div className="flex justify-between items-center"><div><h1 className="text-2xl font-semibold">{p?.name||'Project details'}</h1><p>{p?.customer.name} - {p?.customer.mobile}</p></div><Button onClick={onClose} variant="secondary">Back to projects</Button></div>{error&&<p role="alert" className="bg-red-50 p-3 text-red-700">{error}</p>}{message&&<p role="status" className="bg-green-50 p-3">{message}</p>}{!p?<p>Loading project...</p>:<><section className={card}><div className="flex justify-between"><h2 className="font-semibold">Project information</h2><Button onClick={()=>visitUrl(`/work?project=${p.id}&customer=${p.customer.id}&branch=${p.branch.id}`)}>Tasks, site visits &amp; issues</Button>{!editing&&<Button onClick={()=>setEditing(true)}>Edit project</Button>}</div>{editing?<form className="space-y-4" onSubmit={e=>{e.preventDefault();void run(async()=>{await mutate(`projects/${id}`,{...projectPayload(f),interested_materials:p.interested_materials||[],reason},'PATCH');setEditing(false)},'Project saved.')}}><ProjectForm value={f} onChange={setF} catalog={catalog} customers={customers}/><label className="block text-sm">Reason for phase change<input className="border rounded p-2 w-full" value={reason} onChange={e=>setReason(e.target.value)}/></label><div className="flex gap-2"><Button disabled={busy} type="submit" variant="primary">Save changes</Button><Button disabled={busy} type="button" onClick={()=>{setEditing(false);void load()}}>Cancel edit</Button></div></form>:<dl className="grid md:grid-cols-3 gap-4">{[['Customer',`${p.customer.name} - ${p.customer.mobile}`],['Branch',p.branch.name],['Assigned employee',p.assigned_employee?.name],['Project type',p.project_type],['Phase',p.stage],['Status',p.status],['Site address',p.site_address],['Quantity',`${p.expected_quantity||'-'} ${p.quantity_unit}`],['Estimated value',`${p.currency} ${p.estimated_value||'-'}`],['Expected completion',p.expected_completion],['Notes',p.notes]].map(([key,value])=><div key={key}><dt className="text-sm text-slate-500">{key}</dt><dd>{value||'-'}</dd></div>)}</dl>}</section>
- <section className={card}><h2 className="font-semibold">Change phase</h2><form className="flex flex-wrap gap-3" onSubmit={e=>{e.preventDefault();void run(()=>mutate(`projects/${id}/stage`,{stage:phase,reason}),'Phase updated.')}}><label>Phase<select required className="block border rounded p-2" value={phase} onChange={e=>setPhase(e.target.value)}><option value="">Select phase</option>{catalog.stages.map(s=><option key={s.id}>{s.name}</option>)}</select></label><label className="grow">Reason<input className="block border rounded p-2 w-full" value={reason} onChange={e=>setReason(e.target.value)}/></label><Button disabled={busy||phase===p.stage} type="submit" variant="primary">Change phase</Button></form><h3 className="font-medium">Phase history</h3>{p.stage_history.length?p.stage_history.map(h=><p key={h.id}>{h.from_stage||'Start'} - {h.to_stage} - {h.reason} <span className="text-sm text-slate-500">{new Date(h.changed_at).toLocaleString()}</span></p>):<p>No phase changes recorded.</p>}</section>
- <ProjectWork id={p.id} customer={p.customer.id} branch={p.branch.id}/><section className={card}><h2 className="font-semibold">Project contacts</h2><div className="grid md:grid-cols-2 gap-3">{p.contacts.map(c=><article key={c.id} className="border rounded p-3"><strong>{c.role}: {c.name}</strong><p>{c.organization_name}</p><p>{c.mobile} {c.email}</p><p>{c.address}</p><p>{c.notes}</p></article>)}</div><form className="grid md:grid-cols-2 gap-3" onSubmit={e=>{e.preventDefault();void run(async()=>{await mutate(`projects/${id}/contacts`,contact);setContact({...contact,name:'',mobile:'',email:'',organization_name:'',address:'',notes:''})},'Contact added.')}}><label>Contact role<select className="block border p-2 w-full" value={contact.role} onChange={e=>setContact({...contact,role:e.target.value})}>{['Company','Consultant','Contractor','Owner','Other'].map(r=><option key={r}>{r}</option>)}</select></label>{(['name','organization_name','mobile','email','address','notes'] as const).map(key=><label key={key} className="capitalize">{key.replaceAll('_',' ')}<input required={key==='name'} type={key==='email'?'email':'text'} className="block border p-2 w-full" value={contact[key]} onChange={e=>setContact({...contact,[key]:e.target.value})}/></label>)}<Button disabled={busy} type="submit" variant="primary">Add contact</Button></form></section>
- <section className={card}><h2 className="font-semibold">Project activity and outcomes</h2><form className="space-y-3" onSubmit={e=>{e.preventDefault();void run(async()=>{await mutate(`projects/${id}/activities`,activity);setActivity({...activity,notes:''})},'Activity added.')}}><label>Activity type<input required maxLength={40} className="block border p-2 w-full" value={activity.activity_type} onChange={e=>setActivity({...activity,activity_type:e.target.value})}/></label><label>Activity notes / outcome<textarea required maxLength={4000} className="block border p-2 w-full" value={activity.notes} onChange={e=>setActivity({...activity,notes:e.target.value})}/></label><Button disabled={busy} type="submit" variant="primary">Add activity</Button></form><h3 className="font-medium">Activity history</h3>{p.activities.length?p.activities.map(a=><article key={a.id} className="border-t pt-3"><strong>{a.type}</strong><p className="whitespace-pre-wrap">{a.notes}</p><time className="text-sm text-slate-500">{new Date(a.occurred_at).toLocaleString()}</time></article>):<p>No activity recorded.</p>}</section></>}</div>;
+ const card='bg-white border border-slate-200 rounded-[6px] p-5 space-y-4';
+ return <div className="space-y-5">
+  <div className="flex flex-wrap justify-between items-start gap-3">
+   <div>
+    <div className="flex items-center gap-2.5 flex-wrap">
+     <h1 className="text-xl font-semibold text-[#0F172A]">{p?.name||'Project details'}</h1>
+     {p&&<StatusBadge status={p.status}/>}
+    </div>
+    <p className="text-[13px] text-slate-600 mt-0.5">{p?.customer.name} · {p?.customer.mobile}</p>
+   </div>
+   <div className="flex flex-wrap items-center gap-2">
+    {p&&p.status!=='Completed'&&(
+     <Button
+      size="sm"
+      disabled={busy}
+      onClick={()=>void run(()=>mutate(`projects/${id}`,{status:'Completed'},'PATCH'),'Project marked as Completed.')}
+      className="!bg-[#16a34a] !text-white !border-[#16a34a] hover:!bg-[#15803d]"
+     >
+      <CheckCircle2 className="w-3.5 h-3.5"/>
+      Mark Completed
+     </Button>
+    )}
+    <Button size="sm" onClick={onClose} variant="secondary">Back to projects</Button>
+   </div>
+  </div>
+  {error&&<p role="alert" className="bg-red-50 border border-red-200 rounded p-3 text-sm text-red-700">{error}</p>}
+  {message&&<p role="status" className="bg-green-50 border border-green-200 rounded p-3 text-sm text-green-800">{message}</p>}
+  {!p?<p className="text-sm text-slate-500">Loading project...</p>:<>
+  <section className={card}>
+   <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-3">
+    <h2 className="text-[14px] font-semibold text-[#0F172A]">Project information</h2>
+    <div className="flex flex-wrap items-center gap-2">
+     <Button size="sm" variant="secondary" onClick={()=>visitUrl(`/work?project=${p.id}&customer=${p.customer.id}&branch=${p.branch.id}`)}>Tasks, site visits &amp; issues</Button>
+     {!editing&&<Button size="sm" variant="primary" onClick={()=>setEditing(true)}>Edit project</Button>}
+    </div>
+   </div>
+   {editing?<form className="space-y-4" onSubmit={e=>{e.preventDefault();void run(async()=>{await mutate(`projects/${id}`,{...projectPayload(f),interested_materials:p.interested_materials||[],reason},'PATCH');setEditing(false)},'Project saved.')}}>
+    <ProjectForm value={f} onChange={setF} catalog={catalog} customers={customers}/>
+    <label className="block text-[12.5px] font-medium text-slate-700">Reason for phase change<input aria-label="Reason for phase change" className={inputBaseClass} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+    <div className="flex gap-2 pt-3 border-t border-slate-200"><Button disabled={busy} type="submit" variant="primary">{busy?'Saving...':'Save changes'}</Button><Button disabled={busy} type="button" variant="secondary" onClick={()=>{setEditing(false);void load()}}>Cancel edit</Button></div>
+   </form>:<dl className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">{[['Customer',`${p.customer.name} - ${p.customer.mobile}`],['Branch',p.branch.name],['Assigned employee',p.assigned_employee?.name],['Project type',p.project_type],['Phase',p.stage],['Status',p.status],['Site address',p.site_address],['Quantity',`${p.expected_quantity||'-'} ${p.quantity_unit}`],['Estimated value',`${p.currency} ${p.estimated_value||'-'}`],['Expected completion',p.expected_completion],['Notes',p.notes]].map(([key,value])=><div key={key}><dt className="text-[11.5px] font-medium text-slate-500">{key}</dt><dd className="text-[13px] text-[#0F172A] mt-0.5 whitespace-pre-wrap">{value||'-'}</dd></div>)}</dl>}
+  </section>
+  <section className={card}>
+   <h2 className="text-[14px] font-semibold text-[#0F172A] border-b border-slate-100 pb-2">Change phase</h2>
+   <form className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end" onSubmit={e=>{e.preventDefault();void run(()=>mutate(`projects/${id}/stage`,{stage:phase,reason}),'Phase updated.')}}>
+    <label className="block text-[12.5px] font-medium text-slate-700">Phase<span className="text-red-500 ml-0.5">*</span><select aria-label="Phase" required className={inputBaseClass} value={phase} onChange={e=>setPhase(e.target.value)}><option value="">Select phase</option>{catalog.stages.map(s=><option key={s.id}>{s.name}</option>)}</select></label>
+    <label className="block text-[12.5px] font-medium text-slate-700">Reason<input aria-label="Reason" className={inputBaseClass} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+    <div><Button disabled={busy||phase===p.stage} type="submit" variant="primary">Change phase</Button></div>
+   </form>
+   <div className="pt-2">
+    <h3 className="text-[12.5px] font-semibold text-slate-700 mb-2">Phase history</h3>
+    {p.stage_history.length?<div className="space-y-1.5">{p.stage_history.map(h=><p key={h.id} className="text-[12.5px] text-slate-700">{h.from_stage||'Start'} → <strong>{h.to_stage}</strong>{h.reason?` · ${h.reason}`:''} <span className="text-xs text-slate-500 ml-1">{new Date(h.changed_at).toLocaleString()}</span></p>)}</div>:<p className="text-xs text-slate-500">No phase changes recorded.</p>}
+   </div>
+  </section>
+  <ProjectWork id={p.id} customer={p.customer.id} branch={p.branch.id}/>
+  <section className={card}>
+   <h2 className="text-[14px] font-semibold text-[#0F172A] border-b border-slate-100 pb-2">Project contacts</h2>
+   {p.contacts.length>0&&<div className="grid md:grid-cols-2 gap-3">{p.contacts.map(c=><article key={c.id} className="border border-slate-200 rounded-[4px] p-3 text-[12.5px] bg-slate-50/50"><strong className="text-[#0F172A]">{c.role}: {c.name}</strong>{c.organization_name&&<p className="text-slate-600">{c.organization_name}</p>}<p className="text-slate-600">{c.mobile} {c.email}</p>{c.address&&<p className="text-slate-500">{c.address}</p>}{c.notes&&<p className="text-slate-500 mt-1">{c.notes}</p>}</article>)}</div>}
+   <form className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4" onSubmit={e=>{e.preventDefault();void run(async()=>{await mutate(`projects/${id}/contacts`,contact);setContact({...contact,name:'',mobile:'',email:'',organization_name:'',address:'',notes:''})},'Contact added.')}}>
+    <label className="block text-[12.5px] font-medium text-slate-700">Contact role<select aria-label="Contact role" className={inputBaseClass} value={contact.role} onChange={e=>setContact({...contact,role:e.target.value})}>{['Company','Consultant','Contractor','Owner','Other'].map(r=><option key={r}>{r}</option>)}</select></label>
+    {(['name','organization_name','mobile','email','address','notes'] as const).map(key=><label key={key} className="block text-[12.5px] font-medium text-slate-700 capitalize">{key.replaceAll('_',' ')}{key==='name'&&<span className="text-red-500 ml-0.5">*</span>}<input required={key==='name'} type={key==='email'?'email':'text'} className={inputBaseClass} value={contact[key]} onChange={e=>setContact({...contact,[key]:e.target.value})}/></label>)}
+    <div className="sm:col-span-2 lg:col-span-3"><Button disabled={busy} type="submit" variant="primary">Add contact</Button></div>
+   </form>
+  </section>
+  <section className={card}>
+   <h2 className="text-[14px] font-semibold text-[#0F172A] border-b border-slate-100 pb-2">Project activity and outcomes</h2>
+   <form className="space-y-4" onSubmit={e=>{e.preventDefault();void run(async()=>{await mutate(`projects/${id}/activities`,activity);setActivity({...activity,notes:''})},'Activity added.')}}>
+    <div className="grid sm:grid-cols-2 gap-4">
+     <label className="block text-[12.5px] font-medium text-slate-700">Activity type<span className="text-red-500 ml-0.5">*</span><input required maxLength={40} className={inputBaseClass} value={activity.activity_type} onChange={e=>setActivity({...activity,activity_type:e.target.value})}/></label>
+    </div>
+    <label className="block text-[12.5px] font-medium text-slate-700">Activity notes / outcome<span className="text-red-500 ml-0.5">*</span><textarea required maxLength={4000} rows={3} className={textareaBaseClass} value={activity.notes} onChange={e=>setActivity({...activity,notes:e.target.value})}/></label>
+    <Button disabled={busy} type="submit" variant="primary">Add activity</Button>
+   </form>
+   <div className="pt-2">
+    <h3 className="text-[12.5px] font-semibold text-slate-700 mb-2">Activity history</h3>
+    {p.activities.length?p.activities.map(a=><article key={a.id} className="border-t border-slate-100 pt-3 text-[13px]"><strong className="text-[#0F172A]">{a.type}</strong><p className="whitespace-pre-wrap text-slate-700 mt-0.5">{a.notes}</p><time className="text-xs text-slate-500">{new Date(a.occurred_at).toLocaleString()}</time></article>):<p className="text-xs text-slate-500">No activity recorded.</p>}
+   </div>
+  </section>
+  </>}
+ </div>;
 }
