@@ -3,7 +3,7 @@ import {ProductCategorySelect} from '../components/ProductCategorySelect';
 import {VisitMeetingFields,MeetingFields,MetContact} from '../components/VisitMeetingFields';
 import React, {useEffect, useRef, useState} from 'react';
 import {get, mutate, Directory, url} from '../api/workspace';
-import {csrfToken} from '../api/auth';
+import {uploadWorkAttachments} from '../api/attachments';
 import {useWorkspace} from '../context/WorkspaceContext';
 import {useAuth} from '../context/AuthContext';
 import {useRoute, visitUrl} from '../navigation';
@@ -45,6 +45,7 @@ export function WorkPage() {
     previousWorkId.current=route.workId;
   },[route.workId]);
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [createFiles,setCreateFiles]=useState<File[]>([]),[createdWorkId,setCreatedWorkId]=useState<number|null>(null);
   const [customers,setCustomers]=useState<{id:number;name:string;mobile:string}[]>([]),[projects,setProjects]=useState<{id:number;name:string;branch:{id:number}}[]>([]),[inquiries,setInquiries]=useState<{id:number;requirements:string;branch:{id:number}}[]>([]);
   const empty={title:'',work_type:'Site visit',priority:'Medium',customer:'',inquiry:'',project:'',branch:'',assigned_employee:'',due_at:'',location:'',instructions:''};
   const [draft,setDraft]=useState(empty),[requestId,setRequestId]=useState('');
@@ -68,11 +69,11 @@ export function WorkPage() {
     const branch=params.get('branch')||String(workspace.data?.branches.find(b=>b.status!=='Inactive')?.id||'');
     const own=workspace.data?.employees.find(e=>e.user_id===user?.id);
     setDraft({...empty,branch,customer:params.get('customer')||'',inquiry:params.get('inquiry')||'',project:params.get('project')||'',assigned_employee:own?String(own.id):'',due_at:localInput(new Date(Date.now()+3600000))});
-    setTeam(own?[own.id]:[]);setCategories([]);setRequestId(crypto.randomUUID());setError('');setOpen(true);
+    setTeam(own?[own.id]:[]);setCategories([]);setCreateFiles([]);setCreatedWorkId(null);setRequestId(crypto.randomUUID());setError('');setOpen(true);
   }
   async function save(e:React.FormEvent){
     e.preventDefault();if(busy||categoryBusy)return;setBusy(true);setError('');
-    try {const record=await mutate<WorkRecord>('work',{...draft,due_at:new Date(draft.due_at).toISOString(),customer:Number(draft.customer),branch:Number(draft.branch),project:draft.project?Number(draft.project):null,inquiry:draft.inquiry?Number(draft.inquiry):null,assigned_employee:Number(draft.assigned_employee),assigned_employees:[...new Set([...team,Number(draft.assigned_employee)])],categories,request_id:requestId});setOpen(false);visitUrl(`/work/${record.id}`)}catch(e){setError((e as Error).message)}finally{setBusy(false)}
+    try {let workId=createdWorkId;if(!workId){const record=await mutate<WorkRecord>('work',{...draft,due_at:new Date(draft.due_at).toISOString(),customer:Number(draft.customer),branch:Number(draft.branch),project:draft.project?Number(draft.project):null,inquiry:draft.inquiry?Number(draft.inquiry):null,assigned_employee:Number(draft.assigned_employee),assigned_employees:[...new Set([...team,Number(draft.assigned_employee)])],categories,request_id:requestId});workId=record.id;setCreatedWorkId(record.id)}if(createFiles.length)await uploadWorkAttachments(workId,createFiles);setOpen(false);visitUrl(`/work/${workId}`)}catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   if(route.workId)return <WorkDetail id={route.workId}/>;
   return <div className="space-y-4"><PageHeader title="Tasks & site visits" description="Assign visits, resolve project issues, submit outcomes and review work." actions={<Button variant="primary" onClick={add}>Add work / site visit</Button>}/>
@@ -122,7 +123,7 @@ export function WorkPage() {
       {label:'Employees',cell:r=>r.assigned_employees?.map(e=>e.name).join(', ')||r.assigned_employee.name},{label:'Products / categories',cell:r=>r.categories?.map(c=>c.name).join(', ')||'-'},{label:'Branch',cell:r=>r.branch.name},{label:'Status',cell:r=><>{r.status}{r.overdue&&<p className="text-red-700">Overdue</p>}</>},
       {label:'Due',cell:r=>new Date(r.due_at).toLocaleString()},{label:'Location',cell:r=>r.location},{label:'People met',cell:r=>r.met_contacts?.map(p=>`${p.name} ${p.phone}`).join('; ')||'-'},{label:'Discussed',cell:r=>r.discussed||'-'},{label:'Outcome / next action',cell:r=><>{r.outcome}<p>{r.next_action} {r.next_date}</p></>}
     ]}/><ServerPagination data={directory.data} setPage={setPage} setSize={setSize}/>
-    <Drawer open={open} onClose={()=>{if(!busy)setOpen(false)}} title="Add work / site visit" widthClass="max-w-2xl"><form onSubmit={save} className="space-y-5"><Notice error={error}/><div className="grid sm:grid-cols-2 gap-4">
+    <Drawer open={open} onClose={()=>{if(!busy)setOpen(false)}} title="Add work / site visit" widthClass="max-w-2xl"><form onSubmit={save} className="space-y-5"><Notice error={error}/>{createdWorkId&&<p role="status" className="text-sm text-amber-800">Work has been created. Retry to finish uploading its selected documents.</p>}<fieldset disabled={busy||createdWorkId!==null} className="grid sm:grid-cols-2 gap-4">
       <TextField label="Title / issue" required value={draft.title} onChange={v=>setDraft({...draft,title:v})}/>
       <Choice label="Work type" required value={draft.work_type} onChange={v=>setDraft({...draft,work_type:v})} options={choices(workTypes)}/>
       <Choice label="Customer" required value={draft.customer} onChange={v=>setDraft({...draft,customer:v,project:'',inquiry:''})} options={customers.map(c=>({id:c.id,name:`${c.name} · ${c.mobile}`}))}/>
@@ -136,7 +137,7 @@ export function WorkPage() {
       <TextField label="Due date and time" type="datetime-local" required value={draft.due_at} onChange={v=>setDraft({...draft,due_at:v})}/>
       <TextField label="Site location" value={draft.location} onChange={v=>setDraft({...draft,location:v})}/>
       <label className="block text-[12.5px] font-medium text-slate-700 sm:col-span-2">Instructions / issue description<textarea maxLength={4000} rows={3} className={textareaBaseClass} value={draft.instructions} onChange={e=>setDraft({...draft,instructions:e.target.value})}/></label>
-    </div><div className="flex justify-end gap-2 pt-3 border-t border-slate-200"><Button disabled={busy} variant="secondary" onClick={()=>setOpen(false)}>Cancel</Button><Button disabled={busy} type="submit" variant="primary">{busy?'Saving...':'Save work'}</Button></div></form></Drawer>
+    </fieldset><label className="block text-[12.5px] font-medium text-slate-700">Task / visit photos and documents<input aria-label="Task and visit documents" className="mt-1 block w-full text-sm" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf" disabled={busy} onChange={event=>setCreateFiles(Array.from(event.target.files||[]))}/><span className="mt-1 block text-xs font-normal text-slate-500">Choose up to 20 PNG, JPEG, WebP, or PDF files, up to 5 MB each.</span></label><div className="flex justify-end gap-2 pt-3 border-t border-slate-200"><Button disabled={busy} variant="secondary" onClick={()=>setOpen(false)}>Cancel</Button><Button disabled={busy} type="submit" variant="primary">{busy?createdWorkId?'Uploading...':'Saving...':createdWorkId?'Retry document upload':'Save work'}</Button></div></form></Drawer>
   </div>;
 }
 
@@ -151,7 +152,7 @@ function WorkDetail({id}:{id:number}) {
   useEffect(()=>{load().catch(e=>setError(e.message))},[id]);
   async function upload(){
     const files=Array.from(fileInput.current?.files||[]);if(!files.length){setError('Choose a photo or PDF first.');return}setBusy(true);setError('');let completed=0;
-    try{for(const file of files){const data=new FormData();data.append('file',file);data.append('caption',caption);const response=await fetch(url(`work/${id}/attachments`),{method:'POST',credentials:'include',headers:{'X-CSRFToken':await csrfToken()},body:data});const result=await response.json();if(!response.ok)throw new Error(`${file.name}: ${result.error||'Upload failed.'}`);completed++}setSuccess(`${completed} attachment(s) saved.`);setCaption('')}catch(e){setError(`${completed} file(s) saved. ${(e as Error).message}`)}finally{await load(false).catch(e=>setError(e.message));if(fileInput.current)fileInput.current.value='';setBusy(false)}
+    try{completed=await uploadWorkAttachments(id,files,caption);setSuccess(`${completed} attachment(s) saved.`);setCaption('')}catch(e){setError((e as Error).message)}finally{await load(false).catch(e=>setError(e.message));if(fileInput.current)fileInput.current.value='';setBusy(false)}
   }
   async function save(e:React.FormEvent){e.preventDefault();if(!row||busy)return;setBusy(true);setError('');try{
     await mutate(`work/${id}`,{action,version:row.version,notes,assigned_employee:employee,...(action==='participants'?{assigned_employees:participants}:{}),...(action==='reschedule'?{due_at:new Date(due).toISOString()}:{}),...(action==='submit'?{...report,...meeting,occurred_at:new Date(report.occurred_at).toISOString()}: {})});

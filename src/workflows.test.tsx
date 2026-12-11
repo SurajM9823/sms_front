@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import React from 'react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {get,mutate} from './api/workspace';
 import {useRoute,navigatePage} from './navigation';
 import {WorkPage} from './pages/WorkPage';
 import {SiteVisitsPage} from './pages/SiteVisitsPage';
 import {SmsWorkflowPage} from './pages/SmsWorkflowPage';
+import {ProjectWork} from './components/ProjectWork';
 
 vi.mock('./api/workspace',()=>({get:vi.fn(),mutate:vi.fn(),exportRecords:vi.fn(),url:(path:string)=>`/api/workspace/${path}/`}));
 vi.mock('./context/AuthContext',()=>({useAuth:()=>({user:{id:1}})}));
@@ -68,6 +69,18 @@ it('reassigns work with a required reason and preserves history',async()=>{
   await screen.findByText('Work updated.');
   expect(mutate).toHaveBeenCalledWith('work/7',expect.objectContaining({action:'reassign',version:0,assigned_employee:'10',notes:'Specialist needed'}));
   expect(screen.getByText('Specialist needed')).toBeTruthy();
+});
+
+it('assigns work from a project detail drawer without navigating away',async()=>{
+  window.history.replaceState(null,'','/projects/4');
+  render(<ProjectWork project={{id:4,name:'Kitchen'}} customer={{id:3,name:'Customer One'}} branch={{id:1,name:'Main'}}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Assign work'}));
+  fireEvent.change(screen.getByLabelText('Title / issue'),{target:{value:'Check tile delivery'}});
+  fireEvent.change(screen.getByLabelText('Work type'),{target:{value:'Project issue'}});
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Assign work'}));
+  await screen.findByText('Work assigned to the project.');
+  expect(window.location.pathname).toBe('/projects/4');
+  expect(mutate).toHaveBeenCalledWith('work',expect.objectContaining({title:'Check tile delivery',work_type:'Project issue',project:4,customer:3,branch:1,assigned_employee:9,request_id:expect.any(String)}));
 });
 
 it('submits an actual visit outcome and next action for review',async()=>{

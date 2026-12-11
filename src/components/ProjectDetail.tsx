@@ -1,18 +1,23 @@
 import {ProjectWork} from './ProjectWork';
 import {visitUrl} from '../navigation';
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {CheckCircle2} from 'lucide-react';
-import {get,mutate} from '../api/workspace';
+import {get,mutate,url} from '../api/workspace';
+import {uploadProjectAttachments} from '../api/attachments';
 import {Button} from './ui/Button';
 import {StatusBadge} from './ui/StatusBadge';
 import {inputBaseClass,textareaBaseClass} from './ui/FormControls';
 import {ProjectForm,ProjectFields,emptyProject,projectPayload,projectCustomers,Catalog} from './ProjectForm';
-type P={id:number;name:string;customer:{id:number;name:string;mobile:string};inquiry_id:number|null;inquiry:{id:number;status:string}|null;branch:{id:number;name:string};project_type_id:number|null;stage_id:number|null;project_type:string|null;stage:string|null;assigned_employee:{id:number;name:string}|null;status:string;site_address:string;expected_quantity:string|null;quantity_unit:string;estimated_value:string|null;currency:string;expected_completion:string|null;notes:string;interested_materials:string[];contacts:{id:number;role:string;name:string;mobile:string;email:string;organization_name:string;address:string;notes:string}[];activities:{id:number;type:string;notes:string;occurred_at:string}[];stage_history:{id:number;from_stage:string;to_stage:string;reason:string;changed_at:string}[]};
+import {useWorkspace} from '../context/WorkspaceContext';
+type P={id:number;name:string;customer:{id:number;name:string;mobile:string};inquiry_id:number|null;inquiry:{id:number;status:string}|null;branch:{id:number;name:string};project_type_id:number|null;stage_id:number|null;project_type:string|null;stage:string|null;assigned_employee:{id:number;name:string}|null;status:string;site_address:string;expected_quantity:string|null;quantity_unit:string;estimated_value:string|null;currency:string;expected_completion:string|null;notes:string;interested_materials:string[];attachments?:{id:number;name:string;caption:string;uploaded_by:string;created_at:string}[];contacts:{id:number;role:string;name:string;mobile:string;email:string;organization_name:string;address:string;notes:string}[];activities:{id:number;type:string;notes:string;occurred_at:string}[];stage_history:{id:number;from_stage:string;to_stage:string;reason:string;changed_at:string}[]};
 export function ProjectDetail({id,onClose}:{id:number;onClose:()=>void}){
+ const workspace=useWorkspace();
  const[p,setP]=useState<P|null>(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[editing,setEditing]=useState(false),[f,setF]=useState<ProjectFields>(emptyProject),[catalog,setCatalog]=useState<Catalog>({types:[],stages:[]}),[customers,setCustomers]=useState<{id:number;name:string;mobile:string}[]>([]),[phase,setPhase]=useState(''),[reason,setReason]=useState('');
  const[contact,setContact]=useState({role:'Company',name:'',organization_name:'',mobile:'',email:'',address:'',notes:''}),[activity,setActivity]=useState({activity_type:'Site visit',notes:''});
+ const documentInput=useRef<HTMLInputElement>(null);
  const load=async()=>{const [p,k,c]=await Promise.all([get<P>(`projects/${id}`),get<Catalog>('project-catalogs'),projectCustomers()]);setP(p);setCatalog(k);setCustomers(c.some(x=>x.id===p.customer.id)?c:[p.customer,...c]);setPhase(p.stage||'');setF({...emptyProject,...Object.fromEntries(Object.keys(emptyProject).map(key=>[key,String((p as unknown as Record<string,unknown>)[key]??'')])),customer:String(p.customer.id),branch:String(p.branch.id),project_type:String(p.project_type_id||''),stage:String(p.stage_id||''),assigned_employee:String(p.assigned_employee?.id||'')});};
  useEffect(()=>{load().catch(e=>setError(e.message))},[id]);
+ const uploadDocuments=async()=>{const files=Array.from(documentInput.current?.files||[]);if(!files.length){setError('Choose one or more project documents first.');return}setBusy(true);setError('');try{const count=await uploadProjectAttachments(id,files);setMessage(`${count} project document(s) uploaded.`);if(documentInput.current)documentInput.current.value='';await load()}catch(e){setError((e as Error).message);await load().catch(loadError=>setError(loadError.message))}finally{setBusy(false)}};
  const run=async(action:()=>Promise<unknown>,message:string)=>{setBusy(true);setError('');try{await action();await load();setMessage(message)}catch(e){setError((e as Error).message)}finally{setBusy(false)}};
  const card='bg-white border border-slate-200 rounded-[6px] p-5 space-y-4';
  return <div className="space-y-5">
@@ -69,7 +74,13 @@ export function ProjectDetail({id,onClose}:{id:number;onClose:()=>void}){
     {p.stage_history.length?<div className="space-y-1.5">{p.stage_history.map(h=><p key={h.id} className="text-[12.5px] text-slate-700">{h.from_stage||'Start'} → <strong>{h.to_stage}</strong>{h.reason?` · ${h.reason}`:''} <span className="text-xs text-slate-500 ml-1">{new Date(h.changed_at).toLocaleString()}</span></p>)}</div>:<p className="text-xs text-slate-500">No phase changes recorded.</p>}
    </div>
   </section>
-  <ProjectWork id={p.id} customer={p.customer.id} branch={p.branch.id}/>
+  <ProjectWork project={{id:p.id,name:p.name}} customer={{id:p.customer.id,name:p.customer.name}} branch={p.branch}/>
+  <section className={card}>
+   <h2 className="text-[14px] font-semibold text-[#0F172A] border-b border-slate-100 pb-2">Project documents</h2>
+   <p className="text-sm text-slate-600">Upload up to 20 PNG, JPEG, WebP, or PDF files, up to 5 MB each.</p>
+   {p.attachments?.length?<div className="space-y-2">{p.attachments.map(document=><article key={document.id} className="border-t border-slate-100 pt-2 text-sm"><a className="text-blue-800 underline" href={url(`projects/${id}/attachments/${document.id}`)}>{document.name}</a><p className="text-xs text-slate-500">{document.caption} {document.uploaded_by} {new Date(document.created_at).toLocaleString()}</p></article>)}</div>:<p className="text-sm text-slate-500">No project documents uploaded.</p>}
+   {workspace.data?.permissions?.manage_employees&&<div className="flex flex-wrap items-end gap-3"><label className="block text-[12.5px] font-medium text-slate-700">Add project documents<input ref={documentInput} aria-label="Project documents" className="mt-1 block w-full text-sm" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf" disabled={busy}/></label><Button disabled={busy} onClick={()=>void uploadDocuments()}>{busy?'Uploading...':'Upload documents'}</Button></div>}
+  </section>
   <section className={card}>
    <h2 className="text-[14px] font-semibold text-[#0F172A] border-b border-slate-100 pb-2">Project contacts</h2>
    {p.contacts.length>0&&<div className="grid md:grid-cols-2 gap-3">{p.contacts.map(c=><article key={c.id} className="border border-slate-200 rounded-[4px] p-3 text-[12.5px] bg-slate-50/50"><strong className="text-[#0F172A]">{c.role}: {c.name}</strong>{c.organization_name&&<p className="text-slate-600">{c.organization_name}</p>}<p className="text-slate-600">{c.mobile} {c.email}</p>{c.address&&<p className="text-slate-500">{c.address}</p>}{c.notes&&<p className="text-slate-500 mt-1">{c.notes}</p>}</article>)}</div>}

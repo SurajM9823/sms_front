@@ -41,8 +41,9 @@ beforeEach(() => { window.history.replaceState(null, '', '/');
   overviewFails = false; overviewHasFinalized = true;
   vi.stubGlobal('fetch', vi.fn(async (input: string, options?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost'); const method = options?.method || 'GET';
-    const body = options?.body ? JSON.parse(String(options.body)) : {};
+    const body = options?.body && !(typeof FormData !== 'undefined' && options.body instanceof FormData) ? JSON.parse(String(options.body)) : {};
     requests.push({url, method, body});
+    if (url.hostname === 'nominatim.openstreetmap.org') return json([{display_name: 'Thamel, Kathmandu, Nepal', lat: '27.7152', lon: '85.3123'}]);
     if (url.pathname === '/api/auth/me/') return json({user});
     if (url.pathname === '/api/auth/csrf/') return json({csrfToken: 'token'});
     if (url.pathname === '/api/workspace/bootstrap/') return json(workspace);
@@ -91,6 +92,7 @@ beforeEach(() => { window.history.replaceState(null, '', '/');
       onMutate(url.pathname, body);
       return json({id: 301, ...body}, 201);
     }
+    if (url.pathname === '/api/workspace/work/301/attachments/' && method === 'POST') return json({id: 401, name: 'visit.pdf'}, 201);
     if (method !== 'GET') {onMutate(url.pathname, body); return json({id: 11, ...body});}
     if (url.pathname === '/api/workspace/branches/') {
       let filtered = rows.filter(row => row.name.toLowerCase().includes((url.searchParams.get('search') || '').toLowerCase()));
@@ -416,6 +418,15 @@ describe('persistent follow-up workflow', () => {
     expect((within(dialog).getByLabelText('Customer') as HTMLInputElement).value).toContain('Sita Home');
     expect((within(dialog).getByLabelText('Title') as HTMLInputElement).value).toBe('Site visit for inquiry #71');
     expect((within(dialog).getByLabelText('Site location') as HTMLInputElement).value).toBe('New building');
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Choose site location on map'}));
+    fireEvent.change(within(dialog).getByLabelText('Search map area'), {target: {value: 'Thamel Kathmandu'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Search map'}));
+    fireEvent.click(await within(dialog).findByRole('button', {name: /Thamel, Kathmandu, Nepal/}));
+    expect((within(dialog).getByLabelText('Site location') as HTMLInputElement).value).toBe('Thamel, Kathmandu, Nepal');
+    fireEvent.change(within(dialog).getByLabelText('Visit photos or documents'), {target: {files: [
+      new File(['%PDF-1.4 plan one'], 'plan-one.pdf', {type: 'application/pdf'}),
+      new File(['%PDF-1.4 plan two'], 'plan-two.pdf', {type: 'application/pdf'}),
+    ]}});
     fireEvent.click(within(dialog).getByRole('button', {name: 'Schedule site visit'}));
     await screen.findByText('Site visit #301 scheduled and linked to inquiry #71.');
     expect(window.location.pathname).toBe('/inquiries');
@@ -425,6 +436,9 @@ describe('persistent follow-up workflow', () => {
     expect(request?.body.branch).toBe(1);
     expect(request?.body.assigned_employee).toBe(11);
     expect(request?.body.instructions).toBe('Bathroom tiles');
+    expect(request?.body.latitude).toBe('27.7152');
+    expect(request?.body.longitude).toBe('85.3123');
+    expect(requests.filter(item => item.url.pathname === '/api/workspace/work/301/attachments/' && item.method === 'POST')).toHaveLength(2);
   });
   it('schedules an inquiry action with date, priority and employee', async () => {
     await navigate('Customers', 'Customers');

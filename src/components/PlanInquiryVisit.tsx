@@ -1,10 +1,12 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {mutate, Option} from '../api/workspace';
+import {uploadWorkAttachments} from '../api/attachments';
 import {useAuth} from '../context/AuthContext';
 import {useWorkspace} from '../context/WorkspaceContext';
 import {Button} from './ui/Button';
 import {Drawer} from './ui/Drawer';
 import {inputBaseClass, textareaBaseClass} from './ui/FormControls';
+import {SiteLocationPicker} from './SiteLocationPicker';
 
 interface InquiryVisit {
   id: number;
@@ -39,10 +41,14 @@ export function PlanInquiryVisit({inquiry, onClose, onSaved}: {inquiry: InquiryV
   const [project, setProject] = useState(String(inquiry.projects?.[0]?.id || ''));
   const [dueAt, setDueAt] = useState(() => localInput(new Date(Date.now() + 60 * 60 * 1000)));
   const [location, setLocation] = useState(inquiry.customer_site_address || '');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
   const [instructions, setInstructions] = useState(inquiry.requirements);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [createdWorkId, setCreatedWorkId] = useState<number | null>(null);
   const [requestId] = useState(() => crypto.randomUUID());
+  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!assignedEmployee && defaultEmployee) setAssignedEmployee(String(defaultEmployee));
@@ -54,23 +60,32 @@ export function PlanInquiryVisit({inquiry, onClose, onSaved}: {inquiry: InquiryV
     setBusy(true);
     setError('');
     try {
-      const work = await mutate<{id: number}>('work', {
-        title,
-        work_type: 'Site visit',
-        priority: 'Medium',
-        customer: inquiry.customer_id,
-        inquiry: inquiry.id,
-        project: project ? Number(project) : null,
-        branch: inquiry.branch.id,
-        assigned_employee: Number(assignedEmployee),
-        assigned_employees: [Number(assignedEmployee)],
-        categories: [],
-        due_at: new Date(dueAt).toISOString(),
-        location,
-        instructions,
-        request_id: requestId,
-      });
-      onSaved(work.id);
+      let workId = createdWorkId;
+      if (!workId) {
+        const work = await mutate<{id: number}>('work', {
+          title,
+          work_type: 'Site visit',
+          priority: 'Medium',
+          customer: inquiry.customer_id,
+          inquiry: inquiry.id,
+          project: project ? Number(project) : null,
+          branch: inquiry.branch.id,
+          assigned_employee: Number(assignedEmployee),
+          assigned_employees: [Number(assignedEmployee)],
+          categories: [],
+          due_at: new Date(dueAt).toISOString(),
+          location,
+          latitude: latitude || null,
+          longitude: longitude || null,
+          instructions,
+          request_id: requestId,
+        });
+        workId = work.id;
+        setCreatedWorkId(work.id);
+      }
+      const files = Array.from(fileInput.current?.files || []);
+      if (files.length) await uploadWorkAttachments(workId, files);
+      onSaved(workId);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -82,7 +97,8 @@ export function PlanInquiryVisit({inquiry, onClose, onSaved}: {inquiry: InquiryV
     <form onSubmit={save} className="space-y-5">
       {error && <p role="alert" className="p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700">{error}</p>}
       <p className="text-sm text-slate-600">The customer, inquiry, and branch are already linked. Complete the visit details below without leaving this page.</p>
-      <div className="grid sm:grid-cols-2 gap-4">
+      {createdWorkId && <p role="status" className="text-sm text-amber-800">The visit is scheduled. Retry to finish uploading its selected documents.</p>}
+      <fieldset disabled={busy || createdWorkId !== null} className="grid sm:grid-cols-2 gap-4">
         <label className="block text-[12.5px] font-medium text-slate-700">Customer
           <input className={inputBaseClass} value={`${inquiry.customer_name} · ${inquiry.customer_mobile}`} readOnly />
         </label>
@@ -107,16 +123,22 @@ export function PlanInquiryVisit({inquiry, onClose, onSaved}: {inquiry: InquiryV
         <label className="block text-[12.5px] font-medium text-slate-700">Planned date and time
           <input required aria-label="Planned date and time" type="datetime-local" className={inputBaseClass} value={dueAt} onChange={event => setDueAt(event.target.value)} />
         </label>
-        <label className="block text-[12.5px] font-medium text-slate-700">Site location
-          <input maxLength={500} className={inputBaseClass} value={location} onChange={event => setLocation(event.target.value)} />
-        </label>
+        <SiteLocationPicker value={{location, latitude, longitude}} onChange={selection => {
+          setLocation(selection.location);
+          setLatitude(selection.latitude);
+          setLongitude(selection.longitude);
+        }} disabled={busy || createdWorkId !== null} />
         <label className="block text-[12.5px] font-medium text-slate-700 sm:col-span-2">Visit instructions
           <textarea maxLength={4000} rows={3} className={textareaBaseClass} value={instructions} onChange={event => setInstructions(event.target.value)} />
         </label>
-      </div>
+      </fieldset>
+      <label className="block text-[12.5px] font-medium text-slate-700">Visit photos / documents
+        <input ref={fileInput} aria-label="Visit photos or documents" className="mt-1 block w-full text-sm" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf" disabled={busy} />
+        <span className="mt-1 block text-xs font-normal text-slate-500">Choose up to 20 PNG, JPEG, WebP, or PDF files, up to 5 MB each.</span>
+      </label>
       <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
         <Button type="button" disabled={busy} variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button type="submit" disabled={busy || !employees.length} variant="primary">{busy ? 'Scheduling...' : 'Schedule site visit'}</Button>
+        <Button type="submit" disabled={busy || (!employees.length && !createdWorkId)} variant="primary">{busy ? createdWorkId ? 'Uploading...' : 'Scheduling...' : createdWorkId ? 'Retry document upload' : 'Schedule site visit'}</Button>
       </div>
       {!employees.length && <p role="alert" className="text-sm text-amber-700">No active employee is available for this branch and your role.</p>}
     </form>
