@@ -26,10 +26,23 @@ export function ExportActions({path, query, disabled = false}: {path: string; qu
     setBusy(true); setError('');
     try {await exportRecords(path, query, format);} catch (e) {setError(message(e));} finally {setBusy(false);}
   }
-  return <div className="flex flex-wrap gap-2 no-print"><Button variant="secondary" size="sm" disabled={busy || disabled} onClick={() => void run('xlsx')}>Export Excel</Button><Button variant="secondary" size="sm" disabled={busy || disabled} onClick={() => void run('csv')}>CSV</Button><Button variant="secondary" size="sm" disabled={busy || disabled} onClick={() => void run('print')}>Print / PDF</Button><Notice error={error} /></div>;
+  return <div className="flex flex-wrap gap-2 no-print"><Button size="sm" disabled={busy || disabled} onClick={() => void run('xlsx')} className="!bg-[#16a34a] !text-white !border-[#16a34a] hover:!bg-[#15803d]">Export Excel</Button><Button size="sm" disabled={busy || disabled} onClick={() => void run('csv')} className="!bg-[#0e6b6e] !text-white !border-[#0e6b6e] hover:!bg-[#0a5457]">CSV</Button><Button size="sm" disabled={busy || disabled} onClick={() => void run('print')} className="!bg-[#0e6b6e] !text-white !border-[#0e6b6e] hover:!bg-[#0a5457]">Print / PDF</Button><Notice error={error} /></div>;
 }
+export function FilterCard({children, summary}: {children: React.ReactNode; summary?: React.ReactNode}) {
+  return (
+    <div className="bg-white border border-slate-200 rounded-[6px] p-4 space-y-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">{children}</div>
+      {summary && (
+        <div className="border border-slate-200 rounded-[4px] bg-slate-50/70 px-3.5 py-2 text-[12.5px] text-slate-700 flex flex-wrap items-center gap-x-5 gap-y-1">
+          {summary}
+        </div>
+      )}
+    </div>
+  );
+}
+export const filterControlClass = 'h-8 rounded-[4px] border border-slate-300 bg-white px-2.5 text-[12.5px] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0e6b6e]/20 focus:border-[#0e6b6e]';
 export function LiveTable<T extends {id: number}>({rows, columns, loading, error}: {rows: T[]; columns: {label: string; cell: (row: T) => React.ReactNode}[]; loading: boolean; error: string}) {
-  return <div className="bg-white rounded border border-slate-200 overflow-x-auto"><Notice error={error} /><table className="w-full text-left"><thead className="bg-slate-50 text-xs text-slate-600"><tr>{columns.map(column => <th key={column.label} className="p-3 font-medium">{column.label}</th>)}</tr></thead><tbody>{loading ? <tr><td className="p-5" colSpan={columns.length} role="status">Loading records...</td></tr> : rows.length ? rows.map(row => <tr key={row.id} className="border-t border-slate-100">{columns.map(column => <td key={column.label} className="p-3 text-sm align-top whitespace-pre-wrap">{column.cell(row)}</td>)}</tr>) : <tr><td colSpan={columns.length} className="p-8 text-center text-slate-500">No records match your filters.</td></tr>}</tbody></table></div>;
+  return <div className="bg-white rounded-[4px] border border-slate-200 overflow-x-auto"><Notice error={error} /><table className="min-w-full text-left text-[12.5px] border-collapse"><thead className="bg-[#0e6b6e] text-white"><tr className="divide-x divide-[#0a5457]">{columns.map(column => <th key={column.label} className="px-3 py-2.5 font-medium whitespace-nowrap">{column.label}</th>)}</tr></thead><tbody className="divide-y divide-slate-200">{loading ? <tr><td className="p-5 text-slate-600" colSpan={columns.length} role="status">Loading records...</td></tr> : rows.length ? rows.map(row => <tr key={row.id} className="divide-x divide-slate-200 hover:bg-slate-50/80 transition-colors">{columns.map(column => <td key={column.label} className="px-3 py-2.5 text-[12.5px] align-top whitespace-pre-wrap">{column.cell(row)}</td>)}</tr>) : <tr><td colSpan={columns.length} className="p-8 text-center text-slate-500">No records match your filters.</td></tr>}</tbody></table></div>;
 }
 export function ServerPagination<T>({data, setPage, setSize}: {data: Directory<T>; setPage: (page: number) => void; setSize: (size: number) => void}) {
   return <div className="flex flex-wrap items-center justify-between"><label className="text-xs">Rows per page <select aria-label="Rows per page" value={data.page_size} onChange={event => setSize(Number(event.target.value))} className="border rounded p-1">{[15, 30, 50, 100].map(size => <option key={size}>{size}</option>)}</select></label><PaginationBar page={data.page} totalPages={data.total_pages} totalItems={data.count} pageSize={data.page_size} offset={(data.page - 1) * data.page_size} onPageChange={setPage} /></div>;

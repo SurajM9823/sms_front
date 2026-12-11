@@ -343,16 +343,16 @@ export const SettingsPage: React.FC = () => {
               </form>
             )}
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[12px] font-medium text-slate-600">
-                    <th className="py-2 px-4">Date</th>
-                    <th className="py-2 px-3">Holiday Name</th>
-                    {canManageSettings && <th className="py-2 px-4 text-right">Remove</th>}
+            <div className="overflow-x-auto border border-slate-200 rounded-[4px]">
+              <table className="w-full text-left border-collapse text-[12.5px]">
+                <thead className="bg-[#0e6b6e] text-white">
+                  <tr className="divide-x divide-[#0a5457] font-medium">
+                    <th className="py-2.5 px-3">Date</th>
+                    <th className="py-2.5 px-3">Holiday Name</th>
+                    {canManageSettings && <th className="py-2.5 px-3 text-right">Remove</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-[13px]">
+                <tbody className="divide-y divide-slate-200">
                   {holidayPagination.paginatedItems.length === 0 ? (
                     <tr>
                       <td colSpan={3} className="py-6 text-center text-slate-500 text-[12.5px]">
@@ -361,7 +361,7 @@ export const SettingsPage: React.FC = () => {
                     </tr>
                   ) : (
                     holidayPagination.paginatedItems.map((h) => (
-                      <tr key={h.id} className="hover:bg-slate-50/70">
+                      <tr key={h.id} className="divide-x divide-slate-200 hover:bg-slate-50/80">
                         <td className="py-2 px-4 tabular-nums whitespace-nowrap text-slate-700">
                           {formatDateShort(h.date)}
                         </td>

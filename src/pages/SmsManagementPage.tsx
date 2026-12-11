@@ -1027,8 +1027,8 @@ export const SmsManagementPage: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-[6px] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[12px] font-medium text-slate-600">
+                <thead className="bg-[#0e6b6e] text-white">
+                  <tr className="divide-x divide-[#0a5457] text-[12.5px] font-medium">
                     <th className="py-2.5 px-3.5">Date and Time</th>
                     <th className="py-2.5 px-3">Recipient</th>
                     <th className="py-2.5 px-3">Mobile Number</th>
@@ -1109,8 +1109,8 @@ export const SmsManagementPage: React.FC = () => {
         <div className="bg-white border border-slate-200 rounded-[6px] overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[12px] font-medium text-slate-600">
+              <thead className="bg-[#0e6b6e] text-white">
+                <tr className="divide-x divide-[#0a5457] text-[12.5px] font-medium">
                   <th className="py-2.5 px-3.5">Template Name</th>
                   <th className="py-2.5 px-3">Category</th>
                   <th className="py-2.5 px-3">Message Content</th>

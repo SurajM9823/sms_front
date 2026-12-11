@@ -5,8 +5,8 @@ import {useWorkspace} from '../context/WorkspaceContext';
 import {visitUrl} from '../navigation';
 import {PageHeader} from '../components/ui/PageHeader';
 import {Button} from '../components/ui/Button';
-import {useDirectory, LiveTable, ServerPagination, TextField, ExportActions, Notice} from '../components/WorkspaceUI';
-import {Choice, workStatuses} from './WorkPage';
+import {useDirectory, LiveTable, ServerPagination, ExportActions, Notice, FilterCard, filterControlClass} from '../components/WorkspaceUI';
+import {workStatuses} from './WorkPage';
 
 interface Visit {id:number;customer:{id:number;name:string;mobile:string};branch:string;type:string;occurred_at:string;recorded_by:string;work_id:number|null;project:string;employee:string;location:string;status:string;outcome:string;next_action:string;next_date:string}
 export function SiteVisitsPage(){
@@ -17,8 +17,44 @@ export function SiteVisitsPage(){
   const directory=useDirectory<Visit>('site-visits',{...filters,page,page_size:size});
   const filter=(key:string,value:string)=>{setFilters(x=>({...x,[key]:value}));setPage(1)};
   return <div className="space-y-4"><PageHeader title="Site visit reports" description="Actual site visits and measurements, including existing CRM activities. Report dates use the actual visit time." actions={<Button variant="primary" onClick={()=>visitUrl('/work')}>Plan / record a visit</Button>}/>
-    <div className="bg-white border rounded p-4 grid md:grid-cols-4 gap-3"><TextField label="Search visits" value={filters.search} onChange={v=>filter('search',v)}/><TextField label="Visit from" type="date" value={filters.from} onChange={v=>filter('from',v)}/><TextField label="Visit to" type="date" value={filters.to} onChange={v=>filter('to',v)}/><Choice label="Branch" value={filters.branch} onChange={v=>filter('branch',v)} options={workspace.data?.branches||[]}/><Choice label="Employee" value={filters.employee} onChange={v=>filter('employee',v)} options={workspace.data?.employees||[]}/><Choice label="Review status" value={filters.status} onChange={v=>filter('status',v)} options={[...workStatuses,'Recorded activity'].map(name=>({id:name,name}))}/><Choice label="Project" value={filters.project} onChange={v=>filter('project',v)} options={projects}/><Choice label="Customer" value={filters.customer} onChange={v=>filter('customer',v)} options={customers.map(c=>({id:c.id,name:`${c.name} - ${c.mobile}`}))}/></div>
-    <Notice error={lookupError}/><ExportActions path="site-visits" query={filters}/><p>{directory.data.count} recorded visits / measurements</p>
+    <FilterCard summary={<span><strong className="font-semibold text-[#0F172A]">Total Visits:</strong> {directory.data.count} recorded visits / measurements</span>}>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Search visits:</span>
+        <input aria-label="Search visits" className={filterControlClass} value={filters.search} onChange={e=>filter('search',e.target.value)}/>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Visit from:</span>
+        <input aria-label="Visit from" type="date" className={filterControlClass} value={filters.from} onChange={e=>filter('from',e.target.value)}/>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Visit to:</span>
+        <input aria-label="Visit to" type="date" className={filterControlClass} value={filters.to} onChange={e=>filter('to',e.target.value)}/>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Branch:</span>
+        <select aria-label="Branch" className={filterControlClass} value={filters.branch} onChange={e=>filter('branch',e.target.value)}><option value="">All / none</option>{(workspace.data?.branches||[]).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Employee:</span>
+        <select aria-label="Employee" className={filterControlClass} value={filters.employee} onChange={e=>filter('employee',e.target.value)}><option value="">All / none</option>{(workspace.data?.employees||[]).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Review status:</span>
+        <select aria-label="Review status" className={filterControlClass} value={filters.status} onChange={e=>filter('status',e.target.value)}><option value="">All / none</option>{[...workStatuses,'Recorded activity'].map(name=><option key={name} value={name}>{name}</option>)}</select>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Project:</span>
+        <select aria-label="Project" className={filterControlClass} value={filters.project} onChange={e=>filter('project',e.target.value)}><option value="">All / none</option>{projects.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Customer:</span>
+        <select aria-label="Customer" className={filterControlClass} value={filters.customer} onChange={e=>filter('customer',e.target.value)}><option value="">All / none</option>{customers.map(c=><option key={c.id} value={c.id}>{`${c.name} - ${c.mobile}`}</option>)}</select>
+      </label>
+      <div className="inline-flex items-center gap-2 ml-auto">
+        <Button size="sm" variant="secondary" onClick={()=>{setFilters({search:'',branch:'',employee:'',project:'',status:'',customer:'',from:'',to:''});setPage(1);}} className="!bg-slate-600 !text-white !border-slate-600 hover:!bg-slate-700">Clear filters</Button>
+      </div>
+    </FilterCard>
+    <Notice error={lookupError}/><ExportActions path="site-visits" query={filters}/>
     <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[
       {label:'Visit',cell:r=><>{new Date(r.occurred_at).toLocaleString()}<p>{r.type}</p>{r.work_id&&<Button size="sm" onClick={()=>visitUrl(`/work/${r.work_id}`)}>Open work</Button>}</>},
       {label:'Customer / project',cell:r=><>{r.customer.name}<p>{r.customer.mobile}</p><p>{r.project}</p></>},

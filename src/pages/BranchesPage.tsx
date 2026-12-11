@@ -5,7 +5,7 @@ import {PageHeader} from '../components/ui/PageHeader';
 import {Button} from '../components/ui/Button';
 import {Modal} from '../components/ui/Modal';
 import {StatusBadge} from '../components/ui/StatusBadge';
-import {useDirectory, Notice, message, ExportActions, LiveTable, ServerPagination, TextField, AccountFields, emptyAccount, AccountDraft} from '../components/WorkspaceUI';
+import {useDirectory, Notice, message, ExportActions, LiveTable, ServerPagination, TextField, AccountFields, emptyAccount, AccountDraft, FilterCard, filterControlClass} from '../components/WorkspaceUI';
 
 const emptyBranch = {name: '', code: '', email: '', phone: '', address: '', manager_name: '', status: 'Active'};
 export function BranchesPage() {
@@ -45,7 +45,24 @@ export function BranchesPage() {
     <PageHeader title="Branches" description={owner ? 'Manage branches and administrator accounts in your organization.' : 'View your assigned branch. Branch creation is available to the organization owner.'} actions={<><ExportActions path="branches" query={filters} disabled={directory.loading} />{owner && <Button size="sm" onClick={add}>Add Branch</Button>}</>} />
     <Notice error={workspace.error || (!open && !adminBranch ? error : '')} />
     {workspace.error && <Button variant="secondary" onClick={() => void workspace.refresh()}>Retry workspace</Button>}
-    <div className="flex flex-wrap gap-3 items-end"><TextField label="Search branches" value={filters.search} onChange={value => filter('search', value)} /><label className="text-xs">Status<select aria-label="Branch status filter" className="block border p-2 rounded" value={filters.status} onChange={event => filter('status', event.target.value)}><option value="all">All statuses</option><option>Active</option><option>Inactive</option></select></label><Button variant="secondary" size="sm" onClick={() => {setFilters({search: '', status: 'all'}); setPage(1);}}>Clear filters</Button><Button variant="secondary" size="sm" onClick={directory.reload}>Refresh</Button></div>
+    <FilterCard summary={<span><strong className="font-semibold text-[#0F172A]">Total Branches:</strong> {directory.data.count}</span>}>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Search branches:</span>
+        <input aria-label="Search branches" className={filterControlClass} value={filters.search} onChange={event => filter('search', event.target.value)} />
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Status:</span>
+        <select aria-label="Branch status filter" className={filterControlClass} value={filters.status} onChange={event => filter('status', event.target.value)}>
+          <option value="all">All statuses</option>
+          <option>Active</option>
+          <option>Inactive</option>
+        </select>
+      </label>
+      <div className="inline-flex items-center gap-2 ml-auto">
+        <Button variant="secondary" size="sm" onClick={() => {setFilters({search: '', status: 'all'}); setPage(1);}} className="!bg-slate-600 !text-white !border-slate-600 hover:!bg-slate-700">Clear filters</Button>
+        <Button variant="secondary" size="sm" onClick={directory.reload}>Refresh</Button>
+      </div>
+    </FilterCard>
     <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[
       {label: 'Branch', cell: branch => <><strong>{branch.name}</strong><div className="text-xs text-slate-500">{branch.code}</div></>},
       {label: 'Address', cell: branch => branch.address || '-'}, {label: 'Phone', cell: branch => branch.phone || '-'},

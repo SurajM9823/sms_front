@@ -4,7 +4,7 @@ import {useApp} from '../context/AppContext';
 import {useWorkspace} from '../context/WorkspaceContext';
 import {PageHeader} from '../components/ui/PageHeader';
 import {Button} from '../components/ui/Button';
-import {Notice, message, TextField, SelectField} from '../components/WorkspaceUI';
+import {Notice, message, FilterCard, filterControlClass} from '../components/WorkspaceUI';
 
 interface FollowUp {id: number; inquiry_id: number; customer_id: number; customer_name: string; branch_name: string; action: string; due_at: string; priority: string; employee: string}
 interface Overview {
@@ -42,7 +42,26 @@ export function DashboardPage() {
     return <section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">{title}</h2>{rows.length ? rows.map(row => <div key={row.id} className="border-t pt-2 text-sm"><button type="button" className="text-blue-900 hover:underline font-medium" onClick={() => openCustomer(row.customer_id, 'followups')}>{row.customer_name}</button><div>{row.action} · {new Date(row.due_at).toLocaleString()}</div><div className="text-xs text-slate-500">{row.employee} · {row.priority} · {row.branch_name} · Follow-up #{row.id}</div></div>) : <p className="text-sm text-slate-500">No matching pending work.</p>}</section>;
   }
   return <div className="space-y-4"><PageHeader title="Dashboard" actions={<><Button size="sm" onClick={() => navigate('customers', 'inquiries')}>Open Inquiries</Button><Button size="sm" onClick={() => navigate('sales')}>Open Sales</Button></>} />
-    <div className="flex flex-wrap gap-3 items-end"><TextField label="Overview from" type="date" value={from} onChange={setFrom} /><TextField label="Overview to" type="date" value={to} onChange={setTo} /><SelectField label="CRM branch" options={workspace.data?.customer_branches || workspace.data?.branches || []} value={branch} onChange={setBranch} /><Button size="sm" onClick={() => setRevision(value => value+1)}>Refresh overview</Button></div>
+    <FilterCard>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Overview from:</span>
+        <input aria-label="Overview from" type="date" className={filterControlClass} value={from} onChange={event => setFrom(event.target.value)} />
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Overview to:</span>
+        <input aria-label="Overview to" type="date" className={filterControlClass} value={to} onChange={event => setTo(event.target.value)} />
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">CRM branch:</span>
+        <select aria-label="CRM branch" className={filterControlClass} value={branch} onChange={event => setBranch(event.target.value)}>
+          <option value="all">All crm branch</option>
+          {(workspace.data?.customer_branches || workspace.data?.branches || []).map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+        </select>
+      </label>
+      <div className="inline-flex items-center gap-2 ml-auto">
+        <Button size="sm" variant="secondary" onClick={() => setRevision(value => value+1)}>Refresh overview</Button>
+      </div>
+    </FilterCard>
     <Notice error={error} />{error && <Button size="sm" onClick={() => setRevision(value => value+1)}>Retry overview</Button>}
     {loading && <p role="status" className="p-5 text-sm text-slate-500">Loading CRM overview...</p>}
     {!loading && data && <>
@@ -52,7 +71,7 @@ export function DashboardPage() {
         {label: 'Recorded sales', value: data.sales.count, run: () => navigate('sales')},
         {label: 'Recorded sales value', value: `NPR ${data.sales.total}`, run: () => navigate('sales')},
       ].map(item => <button type="button" key={item.label} onClick={item.run} className="text-left bg-white border rounded p-4 hover:border-blue-400"><div className="text-xs text-slate-500">{item.label}</div><strong className="block text-xl mt-1 break-words">{item.value}</strong></button>)}</div>
-      <div className="grid lg:grid-cols-2 gap-3"><section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">Current outcomes for inquiries registered in this period</h2><div className="flex flex-wrap gap-6 text-sm"><span>Won: <strong>{data.conversion.won}</strong></span><span>Lost: <strong>{data.conversion.lost}</strong></span><span>Finalized conversion: <strong>{data.conversion.rate === null ? 'N/A' : `${data.conversion.rate}%`}</strong></span></div><p className="text-xs text-slate-500">Won ÷ (Won + Lost). Open and On Hold inquiries are excluded. This uses current outcomes of the registration cohort, not outcomes as they stood at the end of a past period.</p><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="text-xs text-slate-500"><tr><th className="py-2">Inquiry stage</th><th className="py-2 text-right">Count</th></tr></thead><tbody>{data.stages.map(row => <tr key={row.stage} className="border-t"><td className="py-2">{row.stage}</td><td className="py-2 text-right tabular-nums">{row.count}</td></tr>)}</tbody></table></div></section></div>
+      <div className="grid lg:grid-cols-2 gap-3"><section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">Current outcomes for inquiries registered in this period</h2><div className="flex flex-wrap gap-6 text-sm"><span>Won: <strong>{data.conversion.won}</strong></span><span>Lost: <strong>{data.conversion.lost}</strong></span><span>Finalized conversion: <strong>{data.conversion.rate === null ? 'N/A' : `${data.conversion.rate}%`}</strong></span></div><p className="text-xs text-slate-500">Won ÷ (Won + Lost). Open and On Hold inquiries are excluded. This uses current outcomes of the registration cohort, not outcomes as they stood at the end of a past period.</p><div className="overflow-x-auto border border-slate-200 rounded-[4px]"><table className="w-full text-left text-[12.5px] border-collapse"><thead className="bg-[#0e6b6e] text-white"><tr className="divide-x divide-[#0a5457]"><th className="px-3 py-2 font-medium">Inquiry stage</th><th className="px-3 py-2 font-medium text-right">Count</th></tr></thead><tbody className="divide-y divide-slate-200">{data.stages.map(row => <tr key={row.stage} className="divide-x divide-slate-200 hover:bg-slate-50/80"><td className="px-3 py-2">{row.stage}</td><td className="px-3 py-2 text-right tabular-nums">{row.count}</td></tr>)}</tbody></table></div></section></div>
       <section className="space-y-3"><div className="flex flex-wrap gap-3 items-center"><h2 className="text-sm font-semibold">Outstanding follow-ups now · all dates</h2><Button size="sm" onClick={() => navigate('customers', 'followups')}>Pending work: {data.follow_ups.pending}</Button><Button size="sm" onClick={() => navigate('customers', 'overdue')}>Overdue work: {data.follow_ups.overdue}</Button></div><p className="text-xs text-slate-500">These counts ignore the selected registration/sales period so older overdue work remains visible. Branch selection still applies. Refresh to update due status.</p><div className="grid lg:grid-cols-2 gap-3">{followUps('Oldest overdue follow-ups', data.follow_ups.oldest_overdue)}{followUps('Upcoming follow-ups', data.follow_ups.upcoming)}</div></section>
       <div className="grid lg:grid-cols-2 gap-3"><section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">Recent sales in this period</h2>{data.recent_sales.length ? data.recent_sales.map(row => <div key={row.id} className="border-t pt-2 text-sm"><button type="button" className="text-blue-900 hover:underline font-medium" onClick={() => openCustomer(row.customer_id, 'sales')}>{row.customer_name}</button><div>{row.reference} · NPR {row.amount}</div><div className="text-xs text-slate-500">{row.date} · {row.branch_name}</div></div>) : <p className="text-sm text-slate-500">No recorded sales in this period.</p>}</section><section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">Recent customer activity in this period</h2>{data.recent_activities.length ? data.recent_activities.map(row => <div key={row.id} className="border-t pt-2 text-sm"><button type="button" className="text-blue-900 hover:underline font-medium" onClick={() => openCustomer(row.customer_id, 'activities')}>{row.customer_name}</button><div>{row.type}</div><div className="text-xs text-slate-500">{new Date(row.occurred_at).toLocaleString()} · {row.branch_name}</div></div>) : <p className="text-sm text-slate-500">No recorded customer activity in this period.</p>}</section></div>
     </>}

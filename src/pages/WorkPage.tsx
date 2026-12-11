@@ -7,7 +7,7 @@ import {useRoute, visitUrl} from '../navigation';
 import {Button} from '../components/ui/Button';
 import {PageHeader} from '../components/ui/PageHeader';
 import {Modal} from '../components/ui/Modal';
-import {useDirectory, LiveTable, ServerPagination, TextField, Notice, ExportActions} from '../components/WorkspaceUI';
+import {useDirectory, LiveTable, ServerPagination, TextField, Notice, ExportActions, FilterCard, filterControlClass} from '../components/WorkspaceUI';
 import {projectCustomers} from '../components/ProjectForm';
 
 export const workTypes = ['Site visit', 'Measurement', 'Meeting', 'Quotation', 'Project issue', 'Other'];
@@ -71,17 +71,45 @@ export function WorkPage() {
   }
   if(route.workId)return <WorkDetail id={route.workId}/>;
   return <div className="space-y-4"><PageHeader title="Tasks & site visits" description="Assign visits, resolve project issues, submit outcomes and review work." actions={<Button variant="primary" onClick={add}>Add work / site visit</Button>}/>
-    <div className="bg-white border rounded-lg p-4 grid md:grid-cols-4 gap-3">
-      <TextField label="Search work" value={filters.search} onChange={v=>filter('search',v)}/>
-      <Choice label="Status" value={filters.status} onChange={v=>filter('status',v)} options={choices(workStatuses)}/>
-      <Choice label="Work type" value={filters.work_type} onChange={v=>filter('work_type',v)} options={choices(workTypes)}/>
-      <Choice label="Priority" value={filters.priority} onChange={v=>filter('priority',v)} options={choices(['High','Medium','Low'])}/>
-      <Choice label="Branch" value={filters.branch} onChange={v=>filter('branch',v)} options={workspace.data?.branches||[]}/>
-      <Choice label="Employee" value={filters.employee} onChange={v=>filter('employee',v)} options={workspace.data?.employees||[]}/>
-      <TextField label="Due from" type="date" value={filters.from} onChange={v=>filter('from',v)}/><TextField label="Due to" type="date" value={filters.to} onChange={v=>filter('to',v)}/>
-      <label className="text-sm"><input type="checkbox" checked={filters.overdue==='true'} onChange={e=>filter('overdue',e.target.checked?'true':'')}/> Overdue only</label>
-      {filters.project&&<Button onClick={()=>filter('project','')}>Clear project filter</Button>}
-    </div>
+    <FilterCard summary={<span><strong className="font-semibold text-[#0F172A]">Total Tasks:</strong> {directory.data.count}</span>}>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Search work:</span>
+        <input aria-label="Search work" className={filterControlClass} value={filters.search} onChange={e=>filter('search',e.target.value)}/>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Status:</span>
+        <select aria-label="Status" className={filterControlClass} value={filters.status} onChange={e=>filter('status',e.target.value)}><option value="">All / none</option>{choices(workStatuses).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Work type:</span>
+        <select aria-label="Work type" className={filterControlClass} value={filters.work_type} onChange={e=>filter('work_type',e.target.value)}><option value="">All / none</option>{choices(workTypes).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Priority:</span>
+        <select aria-label="Priority" className={filterControlClass} value={filters.priority} onChange={e=>filter('priority',e.target.value)}><option value="">All / none</option>{choices(['High','Medium','Low']).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Branch:</span>
+        <select aria-label="Branch" className={filterControlClass} value={filters.branch} onChange={e=>filter('branch',e.target.value)}><option value="">All / none</option>{(workspace.data?.branches||[]).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Employee:</span>
+        <select aria-label="Employee" className={filterControlClass} value={filters.employee} onChange={e=>filter('employee',e.target.value)}><option value="">All / none</option>{(workspace.data?.employees||[]).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Due from:</span>
+        <input aria-label="Due from" type="date" className={filterControlClass} value={filters.from} onChange={e=>filter('from',e.target.value)}/>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Due to:</span>
+        <input aria-label="Due to" type="date" className={filterControlClass} value={filters.to} onChange={e=>filter('to',e.target.value)}/>
+      </label>
+      <label className="inline-flex items-center gap-1.5 text-[12.5px] text-slate-700"><input type="checkbox" checked={filters.overdue==='true'} onChange={e=>filter('overdue',e.target.checked?'true':'')}/> Overdue only</label>
+      <div className="inline-flex items-center gap-2 ml-auto">
+        {filters.project&&<Button size="sm" variant="secondary" onClick={()=>filter('project','')}>Clear project filter</Button>}
+        <Button size="sm" variant="secondary" onClick={()=>{setFilters({search:'',status:'',work_type:'',priority:'',branch:'',employee:'',project:'',from:'',to:'',overdue:''});setPage(1);}} className="!bg-slate-600 !text-white !border-slate-600 hover:!bg-slate-700">Clear filters</Button>
+      </div>
+    </FilterCard>
     <ExportActions path="work" query={filters}/><Notice error={error}/>
     <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[
       {label:'Work',cell:r=><><a href={`/work/${r.id}`} className="text-blue-800 underline" onClick={e=>{e.preventDefault();visitUrl(`/work/${r.id}`)}}>{r.title}</a><p>{r.work_type} · {r.priority}</p></>},

@@ -13,7 +13,7 @@ import {InquiryRegistration} from '../components/InquiryRegistration';
 import {InquiryList, ActivityHistory} from '../components/CustomerHistory';
 import {CustomerTypeInput} from '../components/ui/CustomerTypeInput';
 import {inputBaseClass, textareaBaseClass} from '../components/ui/FormControls';
-import {useDirectory, Notice, message, LiveTable, ServerPagination, TextField, SelectField} from '../components/WorkspaceUI';
+import {useDirectory, Notice, message, LiveTable, ServerPagination, TextField, SelectField, FilterCard, filterControlClass} from '../components/WorkspaceUI';
 
 const empty = {name: '', mobile: '', branch: '', customer_type: 'Homeowner', company: '', email: '', address: '', delivery_address: '', notes: '', status: 'Active'};
 interface CustomerRecord extends Omit<typeof empty, 'branch'> {
@@ -108,14 +108,39 @@ export function CustomersPage() {
     {tab === 'followups' && <FollowUps key={activeSubTab} initialStatus={activeSubTab === 'overdue' ? 'Overdue' : 'Pending'} />}
     {tab === 'inquiries' && <InquiryList revision={inquiryRevision} />}
     {tab === 'customers' && <>
-    <div className="flex flex-wrap gap-3 items-end">
-      <TextField label="Search customers" value={filters.search} onChange={value => filter('search', value)} />
-      {customerBranches.length > 1 && <SelectField label="Customer branch" value={filters.branch} onChange={value => filter('branch', value)} options={customerBranches} />}
-      {choice('Customer type', filters.customer_type, value => filter('customer_type', value), customerTypes, true)}
-      {choice('Status', filters.status, value => filter('status', value), ['Active', 'Inactive'], true)}
-      <Button size="sm" variant="secondary" onClick={() => {setFilters({search: '', branch: 'all', status: 'all', customer_type: 'all'}); setPage(1);}}>Clear filters</Button>
-      <Button size="sm" variant="secondary" onClick={directory.reload}>Refresh</Button>
-    </div>
+    <FilterCard summary={<span><strong className="font-semibold text-[#0F172A]">Total Customers:</strong> {directory.data.count}</span>}>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Search customers:</span>
+        <input aria-label="Search customers" className={filterControlClass} value={filters.search} onChange={event => filter('search', event.target.value)} />
+      </label>
+      {customerBranches.length > 1 && (
+        <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+          <span className="whitespace-nowrap font-medium text-slate-600">Customer branch:</span>
+          <select aria-label="Customer branch" className={filterControlClass} value={filters.branch} onChange={event => filter('branch', event.target.value)}>
+            <option value="all">All customer branch</option>
+            {customerBranches.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+          </select>
+        </label>
+      )}
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Customer type:</span>
+        <select aria-label="Customer type" className={filterControlClass} value={filters.customer_type} onChange={event => filter('customer_type', event.target.value)}>
+          <option value="all">All</option>
+          {customerTypes.map(value => <option key={value}>{value}</option>)}
+        </select>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Status:</span>
+        <select aria-label="Status" className={filterControlClass} value={filters.status} onChange={event => filter('status', event.target.value)}>
+          <option value="all">All</option>
+          {['Active', 'Inactive'].map(value => <option key={value}>{value}</option>)}
+        </select>
+      </label>
+      <div className="inline-flex items-center gap-2 ml-auto">
+        <Button size="sm" variant="secondary" onClick={() => {setFilters({search: '', branch: 'all', status: 'all', customer_type: 'all'}); setPage(1);}} className="!bg-slate-600 !text-white !border-slate-600 hover:!bg-slate-700">Clear filters</Button>
+        <Button size="sm" variant="secondary" onClick={directory.reload}>Refresh</Button>
+      </div>
+    </FilterCard>
     <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[
       {label: 'Customer', cell: customer => <><button type="button" className="font-medium text-blue-900 hover:underline text-left" onClick={() => {setProfileTab('overview'); setViewing(customer); navigate('customers', undefined, String(customer.id));}}>{customer.name}</button>{customer.company && <div className="text-xs text-slate-500">{customer.company}</div>}</>},
       {label: 'Mobile', cell: customer => <a href={`tel:+977${customer.mobile}`} className="tabular-nums">{customer.mobile}</a>},

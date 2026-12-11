@@ -438,8 +438,8 @@ export const ReportsPage: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-[6px] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[12px] font-medium text-slate-600">
+                <thead className="bg-[#0e6b6e] text-white">
+                  <tr className="divide-x divide-[#0a5457] text-[12.5px] font-medium">
                     <th className="py-2.5 px-3.5">Date &amp; Time</th>
                     <th className="py-2.5 px-3">Type</th>
                     <th className="py-2.5 px-3">Customer</th>
@@ -516,8 +516,8 @@ export const ReportsPage: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-[6px] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[12px] font-medium text-slate-600">
+                <thead className="bg-[#0e6b6e] text-white">
+                  <tr className="divide-x divide-[#0a5457] text-[12.5px] font-medium">
                     <th className="py-2.5 px-3.5">Date</th>
                     <th className="py-2.5 px-3">Reference No.</th>
                     <th className="py-2.5 px-3">Customer</th>
@@ -584,8 +584,8 @@ export const ReportsPage: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-[6px] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[12px] font-medium text-slate-600">
+                <thead className="bg-[#0e6b6e] text-white">
+                  <tr className="divide-x divide-[#0a5457] text-[12.5px] font-medium">
                     <th className="py-2.5 px-3.5">Date</th>
                     <th className="py-2.5 px-3">Employee</th>
                     <th className="py-2.5 px-3">Branch</th>
@@ -646,8 +646,8 @@ export const ReportsPage: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-[6px] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[12px] font-medium text-slate-600">
+                <thead className="bg-[#0e6b6e] text-white">
+                  <tr className="divide-x divide-[#0a5457] text-[12.5px] font-medium">
                     <th className="py-2.5 px-3.5">Date</th>
                     <th className="py-2.5 px-3">Employee</th>
                     <th className="py-2.5 px-3">Customer / Org</th>
@@ -714,8 +714,8 @@ export const ReportsPage: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-[6px] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[12px] font-medium text-slate-600">
+                <thead className="bg-[#0e6b6e] text-white">
+                  <tr className="divide-x divide-[#0a5457] text-[12.5px] font-medium">
                     <th className="py-2.5 px-3.5">Branch</th>
                     <th className="py-2.5 px-3 text-right">Customers</th>
                     <th className="py-2.5 px-3 text-right">Visits</th>

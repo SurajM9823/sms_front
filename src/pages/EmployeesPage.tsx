@@ -8,7 +8,7 @@ import {Button} from '../components/ui/Button';
 import {Modal} from '../components/ui/Modal';
 import {StatusBadge} from '../components/ui/StatusBadge';
 import {EmployeeReports} from './EmployeeReports';
-import {useDirectory, Notice, message, ExportActions, LiveTable, ServerPagination, TextField, SelectField, LookupField, AccountFields, emptyAccount, AccountDraft} from '../components/WorkspaceUI';
+import {useDirectory, Notice, message, ExportActions, LiveTable, ServerPagination, TextField, SelectField, LookupField, AccountFields, emptyAccount, AccountDraft, FilterCard, filterControlClass} from '../components/WorkspaceUI';
 
 const emptyProfile = {employee_code: '', phone: '', department: '', joined_on: '', date_of_birth: '', address: '', branch: '', role: '', designation: '', status: 'Active', daily_report_required: true};
 type Available = {id: number; username: string; first_name: string; last_name: string; email: string; branch_id: number};
@@ -66,17 +66,69 @@ export function EmployeesPage() {
     {(tab === 'daily' || tab === 'field') ? <EmployeeReports key={tab} kind={tab} /> : <>
       <div className="flex flex-wrap gap-2 justify-between"><ExportActions path="employees" query={{...filters, ...(tab === 'birthdays' ? {month, birthday: 'true'} : {})}} disabled={directory.loading} />{manage && <Button size="sm" onClick={add}>Add employee</Button>}</div>
       {tab === 'birthdays' && <p className="text-sm text-slate-500">View and export employee birthdays by month. This directory does not send SMS messages.</p>}
-      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-5 gap-3 bg-white p-4 rounded border border-slate-200">
-        <TextField label="Search employees" value={filters.search} onChange={value => filter('search', value)} />
-        {owner ? <SelectField label="Branches" value={filters.branch} onChange={value => filter('branch', value)} options={branches} /> : <div className="text-xs">Branch<div className="mt-2">{user?.branch?.name}</div></div>}
-        <label className="text-xs">Status<select aria-label="Employee status filter" className="block border p-2 rounded w-full" value={filters.status} onChange={event => filter('status', event.target.value)}><option value="all">All statuses</option><option>Active</option><option>Inactive</option></select></label>
-        <SelectField label="Designations" value={filters.designation} onChange={value => filter('designation', value)} options={workspace.data?.designations || []} />
-        <TextField label="Department filter" value={filters.department} onChange={value => filter('department', value)} />
-        <label className="text-xs">Daily report requirement<select aria-label="Daily report requirement" value={filters.required} onChange={event => filter('required', event.target.value)} className="block border p-2 rounded w-full"><option value="all">All</option><option value="true">Required</option><option value="false">Optional</option></select></label>
-        <TextField label="Joined from" type="date" value={filters.from} onChange={value => filter('from', value)} /><TextField label="Joined to" type="date" value={filters.to} onChange={value => filter('to', value)} />
-        {tab === 'birthdays' && <label className="text-xs">Birthday month<select aria-label="Birthday month" value={month} onChange={event => {setMonth(event.target.value); setPage(1);}} className="block border p-2 rounded w-full"><option value="">All months</option>{Array.from({length: 12}, (_, index) => <option key={index} value={index + 1}>{new Date(2000, index).toLocaleString('en', {month: 'long'})}</option>)}</select></label>}
-        <div className="flex gap-2 items-end"><Button size="sm" variant="secondary" onClick={() => {setFilters({search: '', branch: user?.branch ? String(user.branch.id) : 'all', status: 'all', required: 'all', designation: 'all', department: '', from: '', to: ''}); setPage(1);}}>Clear filters</Button><Button size="sm" variant="secondary" onClick={directory.reload}>Refresh</Button></div>
-      </div>
+      <FilterCard summary={<span><strong className="font-semibold text-[#0F172A]">Total Employees:</strong> {directory.data.count}</span>}>
+        <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+          <span className="whitespace-nowrap font-medium text-slate-600">Search employees:</span>
+          <input aria-label="Search employees" className={filterControlClass} value={filters.search} onChange={event => filter('search', event.target.value)} />
+        </label>
+        {owner ? (
+          <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+            <span className="whitespace-nowrap font-medium text-slate-600">Branches:</span>
+            <select aria-label="Branches" className={filterControlClass} value={filters.branch} onChange={event => filter('branch', event.target.value)}>
+              <option value="all">All branches</option>
+              {branches.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+            </select>
+          </label>
+        ) : <div className="inline-flex items-center gap-1.5 text-[12.5px] text-slate-600"><span className="font-medium">Branch:</span><span>{user?.branch?.name}</span></div>}
+        <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+          <span className="whitespace-nowrap font-medium text-slate-600">Status:</span>
+          <select aria-label="Employee status filter" className={filterControlClass} value={filters.status} onChange={event => filter('status', event.target.value)}>
+            <option value="all">All statuses</option>
+            <option>Active</option>
+            <option>Inactive</option>
+          </select>
+        </label>
+        <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+          <span className="whitespace-nowrap font-medium text-slate-600">Designations:</span>
+          <select aria-label="Designations" className={filterControlClass} value={filters.designation} onChange={event => filter('designation', event.target.value)}>
+            <option value="all">All designations</option>
+            {(workspace.data?.designations || []).map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+          </select>
+        </label>
+        <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+          <span className="whitespace-nowrap font-medium text-slate-600">Department filter:</span>
+          <input aria-label="Department filter" className={filterControlClass} value={filters.department} onChange={event => filter('department', event.target.value)} />
+        </label>
+        <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+          <span className="whitespace-nowrap font-medium text-slate-600">Daily report requirement:</span>
+          <select aria-label="Daily report requirement" value={filters.required} onChange={event => filter('required', event.target.value)} className={filterControlClass}>
+            <option value="all">All</option>
+            <option value="true">Required</option>
+            <option value="false">Optional</option>
+          </select>
+        </label>
+        <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+          <span className="whitespace-nowrap font-medium text-slate-600">Joined from:</span>
+          <input aria-label="Joined from" type="date" className={filterControlClass} value={filters.from} onChange={event => filter('from', event.target.value)} />
+        </label>
+        <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+          <span className="whitespace-nowrap font-medium text-slate-600">Joined to:</span>
+          <input aria-label="Joined to" type="date" className={filterControlClass} value={filters.to} onChange={event => filter('to', event.target.value)} />
+        </label>
+        {tab === 'birthdays' && (
+          <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+            <span className="whitespace-nowrap font-medium text-slate-600">Birthday month:</span>
+            <select aria-label="Birthday month" value={month} onChange={event => {setMonth(event.target.value); setPage(1);}} className={filterControlClass}>
+              <option value="">All months</option>
+              {Array.from({length: 12}, (_, index) => <option key={index} value={index + 1}>{new Date(2000, index).toLocaleString('en', {month: 'long'})}</option>)}
+            </select>
+          </label>
+        )}
+        <div className="inline-flex items-center gap-2 ml-auto">
+          <Button size="sm" variant="secondary" onClick={() => {setFilters({search: '', branch: user?.branch ? String(user.branch.id) : 'all', status: 'all', required: 'all', designation: 'all', department: '', from: '', to: ''}); setPage(1);}} className="!bg-slate-600 !text-white !border-slate-600 hover:!bg-slate-700">Clear filters</Button>
+          <Button size="sm" variant="secondary" onClick={directory.reload}>Refresh</Button>
+        </div>
+      </FilterCard>
       <Notice error={!open ? error : ''} />
       <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[
         {label: 'Employee', cell: employee => <><strong>{employee.full_name}</strong><div className="text-xs text-slate-500">{employee.employee_code || '-'} / {employee.username}</div></>},

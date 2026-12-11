@@ -4,7 +4,7 @@ import {useWorkspace} from '../context/WorkspaceContext';
 import {Button} from './ui/Button';
 import {Drawer} from './ui/Drawer';
 import {inputBaseClass, textareaBaseClass} from './ui/FormControls';
-import {useDirectory, LiveTable, ServerPagination, TextField, Notice, message} from './WorkspaceUI';
+import {useDirectory, LiveTable, ServerPagination, TextField, Notice, message, FilterCard, filterControlClass} from './WorkspaceUI';
 
 const actions = ['Call', 'Showroom meeting', 'Site visit', 'Send quotation', 'Measurement', 'Other'];
 const outcomes = ['Customer interested', 'Wants more time', 'Needs site visit', 'Quotation required', 'Purchased', 'Not interested', 'Other'];
@@ -131,15 +131,36 @@ export function FollowUps({customerId, initialStatus = 'Pending'}: {customerId?:
   function filter(key: keyof typeof filters, value: string) {setFilters(previous => ({...previous, [key]: value})); setPage(1);}
   return <div className="space-y-3">
     {success && <p role="status" className="p-3 text-sm rounded bg-green-50 text-green-800">{success}</p>}
-    <div className="flex flex-wrap gap-3 items-end">
-      <Choice label="Follow-up status" value={filters.status} options={['Pending', 'Overdue', 'Completed', 'Cancelled', 'all']} onChange={value => filter('status', value)} />
-      <Choice label="Follow-up priority" value={filters.priority} options={['all', 'High', 'Medium', 'Low']} onChange={value => filter('priority', value)} />
-      <TextField label="Search follow-ups" value={filters.search} onChange={value => filter('search', value)} />
-      <TextField label="Due from" type="date" value={filters.from} onChange={value => filter('from', value)} />
-      <TextField label="Due to" type="date" value={filters.to} onChange={value => filter('to', value)} />
-      <Button size="sm" onClick={directory.reload}>Refresh follow-ups</Button>
-      <Button size="sm" onClick={() => {setFilters({status: 'Pending', priority: 'all', search: '', from: '', to: ''}); setPage(1);}}>Clear follow-up filters</Button>
-    </div>
+    <FilterCard>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Follow-up status:</span>
+        <select aria-label="Follow-up status" className={filterControlClass} value={filters.status} onChange={event => filter('status', event.target.value)}>
+          {['Pending', 'Overdue', 'Completed', 'Cancelled', 'all'].map(option => <option key={option} value={option}>{option === 'all' ? 'All' : option}</option>)}
+        </select>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Follow-up priority:</span>
+        <select aria-label="Follow-up priority" className={filterControlClass} value={filters.priority} onChange={event => filter('priority', event.target.value)}>
+          {['all', 'High', 'Medium', 'Low'].map(option => <option key={option} value={option}>{option === 'all' ? 'All' : option}</option>)}
+        </select>
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Search follow-ups:</span>
+        <input aria-label="Search follow-ups" className={filterControlClass} value={filters.search} onChange={event => filter('search', event.target.value)} />
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Due from:</span>
+        <input aria-label="Due from" type="date" className={filterControlClass} value={filters.from} onChange={event => filter('from', event.target.value)} />
+      </label>
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Due to:</span>
+        <input aria-label="Due to" type="date" className={filterControlClass} value={filters.to} onChange={event => filter('to', event.target.value)} />
+      </label>
+      <div className="inline-flex items-center gap-2 ml-auto">
+        <Button size="sm" variant="secondary" onClick={() => {setFilters({status: 'Pending', priority: 'all', search: '', from: '', to: ''}); setPage(1);}} className="!bg-slate-600 !text-white !border-slate-600 hover:!bg-slate-700">Clear follow-up filters</Button>
+        <Button size="sm" variant="secondary" onClick={directory.reload}>Refresh follow-ups</Button>
+      </div>
+    </FilterCard>
     <p className="text-xs text-slate-500">Schedule work from an inquiry using Schedule follow-up. Pending includes overdue actions.</p>
     <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[
       {label: 'Customer / inquiry', cell: row => <>{row.customer_name}<div className="text-xs text-slate-500">{row.customer_mobile} · Inquiry #{row.inquiry_id} · {row.branch.name}</div></>},

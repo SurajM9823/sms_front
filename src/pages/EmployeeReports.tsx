@@ -4,7 +4,7 @@ import {useWorkspace} from '../context/WorkspaceContext';
 import {ReportRecord, mutate} from '../api/workspace';
 import {Button} from '../components/ui/Button';
 import {Modal} from '../components/ui/Modal';
-import {useDirectory, Notice, message, ExportActions, LiveTable, ServerPagination, TextField, SelectField} from '../components/WorkspaceUI';
+import {useDirectory, Notice, message, ExportActions, LiveTable, ServerPagination, TextField, SelectField, FilterCard, filterControlClass} from '../components/WorkspaceUI';
 
 export function EmployeeReports({kind}: {kind: 'daily' | 'field'}) {
   const {user} = useAuth(); const {data} = useWorkspace();
@@ -37,13 +37,58 @@ export function EmployeeReports({kind}: {kind: 'daily' | 'field'}) {
   }
   return <section className="space-y-4">
     <div className="flex flex-wrap gap-2 justify-between"><ExportActions path={path} query={query} disabled={directory.loading} />{writableOptions.length > 0 && <Button size="sm" onClick={add}>Add {kind} report</Button>}</div>
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-white border rounded p-4">
-      {data?.permissions.view_all_branches ? <SelectField label="Report branches" value={filters.branch} onChange={value => filter('branch', value)} options={data.branches} /> : <div className="text-xs">Branch<div className="mt-2">{user?.branch?.name}</div></div>}
-      <SelectField label="Report employees" value={filters.employee} onChange={value => filter('employee', value)} options={employeeOptions} />
-      {kind === 'daily' && <label className="text-xs">Report status<select aria-label="Report status" value={missing ? 'missing' : 'submitted'} onChange={event => {setMissing(event.target.value === 'missing'); setPage(1);}} className="block border p-2 rounded"><option value="submitted">Submitted</option><option value="missing">Missing required report</option></select></label>}
-      {missing ? <TextField label="Missing report date" type="date" value={missingDate} onChange={value => {setMissingDate(value); setPage(1);}} /> : <><TextField label="Search reports" value={filters.search} onChange={value => filter('search', value)} /><TextField label="Report from" type="date" value={filters.from} onChange={value => filter('from', value)} /><TextField label="Report to" type="date" value={filters.to} onChange={value => filter('to', value)} /></>}
-      <div className="flex gap-2 items-end"><Button variant="secondary" size="sm" onClick={() => {setFilters({search: '', branch: user?.branch ? String(user.branch.id) : 'all', employee: 'all', from: today, to: today}); setMissingDate(today); setPage(1);}}>Clear filters</Button><Button size="sm" variant="secondary" onClick={directory.reload}>Refresh</Button></div>
-    </div>
+    <FilterCard summary={<span><strong className="font-semibold text-[#0F172A]">Total Reports:</strong> {directory.data.count}</span>}>
+      {data?.permissions.view_all_branches ? (
+        <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+          <span className="whitespace-nowrap font-medium text-slate-600">Report branches:</span>
+          <select aria-label="Report branches" className={filterControlClass} value={filters.branch} onChange={value => filter('branch', value.target.value)}>
+            <option value="all">All report branches</option>
+            {data.branches.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+          </select>
+        </label>
+      ) : <div className="inline-flex items-center gap-1.5 text-[12.5px] text-slate-600"><span className="font-medium">Branch:</span><span>{user?.branch?.name}</span></div>}
+      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+        <span className="whitespace-nowrap font-medium text-slate-600">Report employees:</span>
+        <select aria-label="Report employees" className={filterControlClass} value={filters.employee} onChange={event => filter('employee', event.target.value)}>
+          <option value="all">All report employees</option>
+          {employeeOptions.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+        </select>
+      </label>
+      {kind === 'daily' && (
+        <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+          <span className="whitespace-nowrap font-medium text-slate-600">Report status:</span>
+          <select aria-label="Report status" value={missing ? 'missing' : 'submitted'} onChange={event => {setMissing(event.target.value === 'missing'); setPage(1);}} className={filterControlClass}>
+            <option value="submitted">Submitted</option>
+            <option value="missing">Missing required report</option>
+          </select>
+        </label>
+      )}
+      {missing ? (
+        <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+          <span className="whitespace-nowrap font-medium text-slate-600">Missing report date:</span>
+          <input aria-label="Missing report date" type="date" className={filterControlClass} value={missingDate} onChange={event => {setMissingDate(event.target.value); setPage(1);}} />
+        </label>
+      ) : (
+        <>
+          <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+            <span className="whitespace-nowrap font-medium text-slate-600">Search reports:</span>
+            <input aria-label="Search reports" className={filterControlClass} value={filters.search} onChange={event => filter('search', event.target.value)} />
+          </label>
+          <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+            <span className="whitespace-nowrap font-medium text-slate-600">Report from:</span>
+            <input aria-label="Report from" type="date" className={filterControlClass} value={filters.from} onChange={event => filter('from', event.target.value)} />
+          </label>
+          <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+            <span className="whitespace-nowrap font-medium text-slate-600">Report to:</span>
+            <input aria-label="Report to" type="date" className={filterControlClass} value={filters.to} onChange={event => filter('to', event.target.value)} />
+          </label>
+        </>
+      )}
+      <div className="inline-flex items-center gap-2 ml-auto">
+        <Button variant="secondary" size="sm" onClick={() => {setFilters({search: '', branch: user?.branch ? String(user.branch.id) : 'all', employee: 'all', from: today, to: today}); setMissingDate(today); setPage(1);}} className="!bg-slate-600 !text-white !border-slate-600 hover:!bg-slate-700">Clear filters</Button>
+        <Button size="sm" variant="secondary" onClick={directory.reload}>Refresh</Button>
+      </div>
+    </FilterCard>
     {missing && <p className="text-xs text-slate-500">Active employees marked as requiring a daily report, joined by the selected date, without a submission. This list uses calendar dates; holiday exceptions are not configured.</p>}
     <Notice error={!open ? error : ''} />
     <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[
