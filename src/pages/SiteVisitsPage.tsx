@@ -9,14 +9,14 @@ import {useDirectory, LiveTable, ServerPagination, ExportActions, Notice, Filter
 import {workStatuses} from './WorkPage';
 
 interface Visit {id:number;customer:{id:number;name:string;mobile:string};branch:string;type:string;occurred_at:string;recorded_by:string;work_id:number|null;project:string;employee:string;location:string;status:string;outcome:string;next_action:string;next_date:string}
-export function SiteVisitsPage(){
+export function SiteVisitsPage({embedded = false}:{embedded?: boolean}){
   const workspace=useWorkspace();const[filters,setFilters]=useState({search:'',branch:'',employee:'',project:'',status:'',customer:'',from:'',to:''}),[page,setPage]=useState(1),[size,setSize]=useState(15);
   const [lookupError,setLookupError]=useState('');
   const [projects,setProjects]=useState<{id:number;name:string}[]>([]),[customers,setCustomers]=useState<{id:number;name:string;mobile:string}[]>([]);
   useEffect(()=>{let active=true;async function load(){const all:{id:number;name:string}[]=[];let page=1,total=1;do{const data=await get<Directory<{id:number;name:string}>>('projects',{page,page_size:100});all.push(...data.results);total=data.total_pages;page++}while(page<=total);const customers=await projectCustomers();if(active){setProjects(all);setCustomers(customers)}}load().catch(e=>{if(active)setLookupError(e.message)});return()=>{active=false}},[]);
   const directory=useDirectory<Visit>('site-visits',{...filters,page,page_size:size});
   const filter=(key:string,value:string)=>{setFilters(x=>({...x,[key]:value}));setPage(1)};
-  return <div className="space-y-4"><PageHeader title="Site visit reports" description="Actual site visits and measurements, including existing CRM activities. Report dates use the actual visit time." actions={<Button variant="primary" onClick={()=>visitUrl('/work')}>Plan / record a visit</Button>}/>
+  return <div className="space-y-4">{!embedded && <PageHeader title="Site visit reports" description="Actual site visits and measurements, including existing CRM activities. Report dates use the actual visit time." actions={<Button variant="primary" onClick={()=>visitUrl('/work')}>Plan / record a visit</Button>}/>}
     <FilterCard summary={<span><strong className="font-semibold text-[#0F172A]">Total Visits:</strong> {directory.data.count} recorded visits / measurements</span>}>
       <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
         <span className="whitespace-nowrap font-medium text-slate-600">Search visits:</span>

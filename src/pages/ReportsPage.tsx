@@ -1,13 +1,14 @@
 import {SmsHistoryReport} from './SmsWorkflowPage';
+import {ProjectReportsPage} from './ProjectReportsPage';
+import {SiteVisitsPage} from './SiteVisitsPage';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Printer } from 'lucide-react';
+import { Download, Printer, RotateCcw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { EmptyState } from '../components/ui/EmptyState';
-import { SearchInput } from '../components/ui/FormControls';
-import { DateRangeFilter } from '../components/ui/DateRangeFilter';
+import { FilterCard, filterControlClass } from '../components/WorkspaceUI';
 import { PaginationBar, usePagination } from '../components/ui/Pagination';
 import { PrintHeader } from '../components/ui/PrintHeader';
 import {
@@ -19,7 +20,7 @@ import {
   toDateKey,
 } from '../utils/formatters';
 
-type ReportKey = 'visits' | 'sales' | 'sms' | 'daily' | 'field' | 'branchwise';
+type ReportKey = 'visits' | 'sales' | 'sms' | 'daily' | 'field' | 'branchwise' | 'projects' | 'site-visits';
 
 const REPORT_LIST: { id: ReportKey; label: string }[] = [
   { id: 'visits', label: 'Visits & Inquiries' },
@@ -28,6 +29,8 @@ const REPORT_LIST: { id: ReportKey; label: string }[] = [
   { id: 'daily', label: 'Employee Daily Report' },
   { id: 'field', label: 'Employee Field Report' },
   { id: 'branchwise', label: 'Branch-wise Report' },
+  { id: 'projects', label: 'Project Report' },
+  { id: 'site-visits', label: 'Site Visit Report' },
 ];
 
 export const ReportsPage: React.FC = () => {
@@ -40,10 +43,33 @@ export const ReportsPage: React.FC = () => {
   const [toDate, setToDate] = useState(todayKey);
   const [branchFilter, setBranchFilter] = useState(effectiveBranchId);
   const [search, setSearch] = useState('');
+  const [draftFrom, setDraftFrom] = useState(todayKey);
+  const [draftTo, setDraftTo] = useState(todayKey);
+  const [draftBranch, setDraftBranch] = useState(effectiveBranchId);
+  const [draftSearch, setDraftSearch] = useState('');
 
   useEffect(() => {
     setBranchFilter(effectiveBranchId);
+    setDraftBranch(effectiveBranchId);
   }, [effectiveBranchId]);
+
+  const applyFilters = () => {
+    setFromDate(draftFrom);
+    setToDate(draftTo);
+    setBranchFilter(draftBranch);
+    setSearch(draftSearch);
+  };
+
+  const clearFilters = () => {
+    setDraftFrom(todayKey);
+    setDraftTo(todayKey);
+    setDraftBranch(effectiveBranchId);
+    setDraftSearch('');
+    setFromDate(todayKey);
+    setToDate(todayKey);
+    setBranchFilter(effectiveBranchId);
+    setSearch('');
+  };
 
   const inBranch = (branchId: string) => {
     if (effectiveBranchId !== 'all' && branchId !== effectiveBranchId) return false;
@@ -325,84 +351,126 @@ export const ReportsPage: React.FC = () => {
       <PageHeader
         title="Reports"
         description="Centralized operational summaries with Excel and print-ready PDF export."
-        actions={
-          <div className="flex items-center gap-2 no-print">
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Download className="w-3.5 h-3.5" />}
-              onClick={handleExportExcel}
-            >
-              Export Excel
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Printer className="w-3.5 h-3.5" />}
-              onClick={() => window.print()}
-            >
-              Print / PDF
-            </Button>
-          </div>
-        }
       />
 
-      {/* Report Selector Tabs */}
-      <div className="flex items-center gap-1 border-b border-slate-200 overflow-x-auto no-print">
-        {REPORT_LIST.map((r) => {
-          const active = r.id === activeReport;
-          return (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => {
-                setActiveReport(r.id);
-                setSearch('');
-              }}
-              className={`px-3 py-2 text-[12.5px] font-medium whitespace-nowrap shrink-0 border-b-2 -mb-px transition-colors ${
-                active
-                  ? 'border-[#1E3A8A] text-[#1E3A8A]'
-                  : 'border-transparent text-slate-600 hover:text-[#0F172A]'
-              }`}
-            >
+      {/* Select Report Category */}
+      <div className="flex justify-center no-print">
+        <select
+          aria-label="Select Report Category"
+          value={activeReport}
+          onChange={(e) => {
+            setActiveReport(e.target.value as ReportKey);
+            setSearch('');
+            setDraftSearch('');
+          }}
+          className="h-10 w-full max-w-md rounded-[5px] border-2 border-[#0e6b6e] bg-white px-3.5 text-[13.5px] font-medium text-[#0F172A] shadow-xs focus:outline-none focus:ring-2 focus:ring-[#0e6b6e]/25"
+        >
+          <option value="" disabled>Select Report Category</option>
+          {REPORT_LIST.map((r) => (
+            <option key={r.id} value={r.id}>
               {r.label}
-            </button>
-          );
-        })}
+            </option>
+          ))}
+        </select>
       </div>
 
-      {/* Filters */}
-      <div className="bg-white border border-slate-200 rounded-[6px] p-3 flex flex-wrap items-center gap-2 no-print">
-        {activeReport !== 'branchwise' && (
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Search records..."
-            className="w-full sm:w-[220px]"
-          />
-        )}
-        <DateRangeFilter
-          startDate={fromDate}
-          endDate={toDate}
-          onStartDateChange={setFromDate}
-          onEndDateChange={setToDate}
-        />
-        {currentPermissions.viewAllBranches && (
-          <select
-            aria-label="Filter report by branch"
-            value={branchFilter}
-            onChange={(e) => setBranchFilter(e.target.value)}
-            className="h-8 px-2.5 text-[12.5px] bg-white border border-slate-300 rounded-[6px] text-[#0F172A]"
-          >
-            <option value="all">All Branches</option>
-            {state.branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
+      {activeReport === 'projects' && <ProjectReportsPage embedded />}
+      {activeReport === 'site-visits' && <SiteVisitsPage embedded />}
+
+      {activeReport !== 'projects' && activeReport !== 'site-visits' && (
+        <>
+          {/* Filters */}
+          <div className="no-print">
+            <FilterCard>
+              <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+                <span className="whitespace-nowrap font-medium text-slate-600">From date:</span>
+                <input
+                  aria-label="From date"
+                  type="date"
+                  className={filterControlClass}
+                  value={draftFrom}
+                  onChange={(e) => setDraftFrom(e.target.value)}
+                />
+              </label>
+              <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+                <span className="whitespace-nowrap font-medium text-slate-600">To date:</span>
+                <input
+                  aria-label="To date"
+                  type="date"
+                  className={filterControlClass}
+                  value={draftTo}
+                  onChange={(e) => setDraftTo(e.target.value)}
+                />
+              </label>
+              {currentPermissions.viewAllBranches && (
+                <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+                  <span className="whitespace-nowrap font-medium text-slate-600">Branch:</span>
+                  <select
+                    aria-label="Filter report by branch"
+                    value={draftBranch}
+                    onChange={(e) => setDraftBranch(e.target.value)}
+                    className={filterControlClass}
+                  >
+                    <option value="all">All Branches</option>
+                    {state.branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {activeReport !== 'branchwise' && (
+                <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+                  <span className="whitespace-nowrap font-medium text-slate-600">Search:</span>
+                  <input
+                    aria-label="Search records"
+                    type="search"
+                    className={filterControlClass}
+                    placeholder="Search records..."
+                    value={draftSearch}
+                    onChange={(e) => setDraftSearch(e.target.value)}
+                  />
+                </label>
+              )}
+              <div className="inline-flex flex-wrap items-center gap-2 ml-auto">
+                <Button
+                  size="sm"
+                  onClick={applyFilters}
+                  className="!bg-[#0e6b6e] !text-white !border-[#0e6b6e] hover:!bg-[#0a5457]"
+                >
+                  Apply
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<RotateCcw className="w-3.5 h-3.5" />}
+                  onClick={clearFilters}
+                  className="!bg-slate-600 !text-white !border-slate-600 hover:!bg-slate-700"
+                >
+                  Clear
+                </Button>
+                <Button
+                  size="sm"
+                  icon={<Download className="w-3.5 h-3.5" />}
+                  onClick={handleExportExcel}
+                  className="!bg-[#16a34a] !text-white !border-[#16a34a] hover:!bg-[#15803d]"
+                >
+                  Export Excel
+                </Button>
+                <Button
+                  size="sm"
+                  icon={<Printer className="w-3.5 h-3.5" />}
+                  onClick={() => window.print()}
+                  className="!bg-[#0e6b6e] !text-white !border-[#0e6b6e] hover:!bg-[#0a5457]"
+                >
+                  Print / PDF
+                </Button>
+              </div>
+            </FilterCard>
+          </div>
+        </>
+      )}
 
       {/* REPORT 1: CUSTOMER VISITS & INQUIRIES */}
       {activeReport === 'visits' && (
