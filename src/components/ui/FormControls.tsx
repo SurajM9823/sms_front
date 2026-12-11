@@ -2,10 +2,10 @@ import React from 'react';
 import { Search } from 'lucide-react';
 
 export const inputBaseClass =
-  'mt-1 w-full h-10 px-3 text-[13px] text-[#0F172A] bg-white border border-slate-300 rounded-[4px] placeholder:text-slate-400 focus:outline-none focus:border-[#0e6b6e] focus:ring-2 focus:ring-[#0e6b6e]/15 disabled:bg-slate-50 disabled:text-slate-500';
+  'w-full h-10 px-3 text-[13px] text-[#0F172A] bg-white border border-slate-300 rounded-[4px] placeholder:text-slate-400 focus:outline-none focus:border-[#0e6b6e] focus:ring-2 focus:ring-[#0e6b6e]/15 disabled:bg-slate-50 disabled:text-slate-500';
 
 export const textareaBaseClass =
-  'mt-1 w-full px-3 py-2 text-[13px] text-[#0F172A] bg-white border border-slate-300 rounded-[4px] placeholder:text-slate-400 focus:outline-none focus:border-[#0e6b6e] focus:ring-2 focus:ring-[#0e6b6e]/15 disabled:bg-slate-50 disabled:text-slate-500';
+  'w-full px-3 py-2 text-[13px] text-[#0F172A] bg-white border border-slate-300 rounded-[4px] placeholder:text-slate-400 focus:outline-none focus:border-[#0e6b6e] focus:ring-2 focus:ring-[#0e6b6e]/15 disabled:bg-slate-50 disabled:text-slate-500';
 
 interface FieldProps {
   label: string;
