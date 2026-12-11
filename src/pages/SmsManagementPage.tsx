@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Send,
-  RefreshCw,
   Eye,
   Plus,
   Pencil,
@@ -12,7 +11,8 @@ import {
   Printer,
   Users,
 } from 'lucide-react';
-import { Directory, EmployeeRecord, get, mutate } from '../api/workspace';
+import { ApiError } from '../api/auth';
+import { Directory, EmployeeRecord, exportRecords, get, mutate } from '../api/workspace';
 import { useApp } from '../context/AppContext';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Tabs } from '../components/ui/Tabs';
@@ -31,15 +31,12 @@ import {
   inputBaseClass,
   textareaBaseClass,
 } from '../components/ui/FormControls';
-import { SmsLog, SmsTemplate, SmsType } from '../types';
+import { SmsTemplate, SmsType } from '../types';
 import {
   SMS_VARIABLES,
-  exportToCsv,
   formatDateShort,
   formatDateTimeShort,
-  isWithinDateRange,
   renderSmsTemplate,
-  toDateKey,
 } from '../utils/formatters';
 
 type SmsTab = 'campaigns' | 'automation' | 'history' | 'templates';
@@ -65,6 +62,29 @@ interface CampaignQueueStatus {
   worker: { online: boolean };
   gateway: { ready: boolean; error: string };
   campaigns: { id: number; counts: Record<string, number> }[];
+}
+
+interface SmsHistoryRecord {
+  id: number;
+  campaign_id: number | null;
+  trigger: string;
+  recipient: string;
+  recipient_name: string;
+  message: string;
+  scheduled_at: string;
+  status: string;
+  detail: string;
+  sender_id: string;
+  sms_count: number | null;
+  created_at: string;
+  processed_at: string | null;
+  attempts: number;
+  retryable: boolean;
+  branch: string;
+}
+
+interface SmsHistoryResponse extends Directory<SmsHistoryRecord> {
+  summary: Record<string, number>;
 }
 
 interface AutomationRule {
@@ -252,10 +272,8 @@ export const SmsManagementPage: React.FC = () => {
     addTemplate,
     updateTemplate,
     toggleTemplateEnabled,
-    retryFailedSms,
   } = useApp();
 
-  const todayKey = toDateKey();
   const tab: SmsTab = ['campaigns', 'automation', 'history', 'templates'].includes(activeSubTab || '') ? activeSubTab as SmsTab : 'campaigns';
   const [gateway, setGateway] = useState<{ enabled: boolean; has_token: boolean; sender_id: string; provider_name: string } | null>(null);
   const [gatewayLoading, setGatewayLoading] = useState(true);
@@ -501,6 +519,8 @@ export const SmsManagementPage: React.FC = () => {
     }
     return ['{recipient_name}', '{employee_name}', '{company_name}', '{branch_name}', '{date}'];
   }, [audienceType]);
+  const campaignHasSalePlaceholders = /\{(?:amount|reference|reference_number)(?:[!:][^{}]*)?\}/.test(campaignMessage);
+  const campaignSalePlaceholderMessage = 'Sale placeholders {amount}, {reference} and {reference_number} need a sale record. For personalized values, enable the sale-recorded automation; for a bulk campaign, replace them with fixed text or remove them.';
 
   const audienceCounts = useMemo(() => {
     let customers = 0;
@@ -571,6 +591,11 @@ export const SmsManagementPage: React.FC = () => {
   const handleConfirmCampaignSend = async () => {
     if (campaignSending) return;
     setCampaignSendError('');
+    if (campaignHasSalePlaceholders) {
+      setCampaignSendError(campaignSalePlaceholderMessage);
+      setConfirmSendOpen(false);
+      return;
+    }
     if (gatewayLoading) {
       setCampaignSendError('Wait for SMS gateway settings to finish loading before sending.');
       setConfirmSendOpen(false);
@@ -609,7 +634,10 @@ export const SmsManagementPage: React.FC = () => {
         });
         window.dispatchEvent(new Event('sms-queue-updated'));
       } catch (error) {
-        setCampaignSendError(`Live SMS could not be confirmed: ${error instanceof Error ? error.message : 'Request failed.'} Check SMS history before retrying.`);
+        const detail = error instanceof Error ? error.message : 'Request failed.';
+        setCampaignSendError(error instanceof ApiError && error.status >= 400 && error.status < 500
+          ? `SMS campaign was rejected before new messages were queued: ${detail}`
+          : `Live SMS could not be confirmed: ${detail} Check SMS history before retrying.`);
         setConfirmSendOpen(false);
         setCampaignSending(false);
         return;
@@ -638,77 +666,101 @@ export const SmsManagementPage: React.FC = () => {
     setCampaignSending(false);
   };
 
-  // --- SMS History Filters (Start & End date defaulting to today) ---
+  // --- SMS History Filters ---
   const [histSearch, setHistSearch] = useState('');
-  const [histFrom, setHistFrom] = useState(todayKey);
-  const [histTo, setHistTo] = useState(todayKey);
+  const [histFrom, setHistFrom] = useState('');
+  const [histTo, setHistTo] = useState('');
   const [histType, setHistType] = useState<string>('all');
   const [histBranch, setHistBranch] = useState<string>(effectiveBranchId);
   const [histStatus, setHistStatus] = useState<string>('all');
-  const [viewingSms, setViewingSms] = useState<SmsLog | null>(null);
+  const [historyData, setHistoryData] = useState<SmsHistoryResponse | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [historyRetry, setHistoryRetry] = useState(0);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPageSize] = useState(15);
+  const [viewingSms, setViewingSms] = useState<SmsHistoryRecord | null>(null);
 
   useEffect(() => {
     setHistBranch(effectiveBranchId);
   }, [effectiveBranchId]);
 
-  const filteredHistory = useMemo(() => {
-    const q = histSearch.trim().toLowerCase();
-    return state.smsLogs.filter((log) => {
-      if (effectiveBranchId !== 'all' && log.branchId !== effectiveBranchId) return false;
-      if (histBranch !== 'all' && log.branchId !== histBranch) return false;
-      if (histType !== 'all' && log.type !== histType) return false;
-      if (histStatus !== 'all' && !log.status.toLowerCase().includes(histStatus.toLowerCase())) {
-        return false;
-      }
-      if ((histFrom || histTo) && !isWithinDateRange(log.sentAt, histFrom, histTo)) return false;
-      if (
-        q &&
-        !log.recipientName.toLowerCase().includes(q) &&
-        !log.mobile.includes(q) &&
-        !log.message.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [
-    state.smsLogs,
-    effectiveBranchId,
-    histBranch,
-    histType,
-    histStatus,
-    histFrom,
-    histTo,
-    histSearch,
-  ]);
+  useEffect(() => {
+    if (tab !== 'history' || !currentPermissions.viewAllBranches) return;
+    const controller = new AbortController();
+    setHistoryLoading(true);
+    setHistoryError('');
+    get<SmsHistoryResponse>('sms/messages', {
+      page: historyPage,
+      page_size: historyPageSize,
+      from: histFrom,
+      to: histTo,
+      branch: histBranch,
+      search: histSearch.trim(),
+      trigger: histType === 'all' ? '' : histType,
+      status: histStatus === 'all' ? '' : histStatus,
+    }, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setHistoryData(data);
+        if (data.page !== historyPage) setHistoryPage(data.page);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setHistoryData(null);
+          setHistoryError(error instanceof Error ? error.message : 'Unable to load SMS history.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setHistoryLoading(false);
+      });
+    return () => controller.abort();
+  }, [tab, currentPermissions.viewAllBranches, historyPage, historyPageSize, histFrom, histTo, histBranch, histSearch, histType, histStatus, historyRetry]);
 
-  const historyPagination = usePagination(filteredHistory, 15);
+  useEffect(() => {
+    if (tab !== 'history' || !currentPermissions.viewAllBranches) return;
+    const refresh = () => setHistoryRetry((value) => value + 1);
+    const timer = window.setInterval(refresh, 5000);
+    window.addEventListener('sms-queue-updated', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('sms-queue-updated', refresh);
+    };
+  }, [tab, currentPermissions.viewAllBranches]);
+
   const templatesPagination = usePagination(state.templates, 15);
 
   const historySummary = useMemo(() => {
-    const total = filteredHistory.length;
-    const failed = filteredHistory.filter((l) => l.status === 'Failed (Demo)').length;
-    const sent = filteredHistory.filter(
-      (l) => l.status === 'Delivered (Demo)' || l.status === 'Sent (Demo)'
-    ).length;
-    const pending = filteredHistory.filter((l) => l.status === 'Pending').length;
-    return { total, failed, sent, pending };
-  }, [filteredHistory]);
+    const summary = historyData?.summary ?? {};
+    return {
+      total: historyData?.count ?? 0,
+      accepted: summary.Queued ?? 0,
+      failed: summary.Failed ?? 0,
+      pending: (summary.Pending ?? 0) + (summary.Sending ?? 0),
+      unknown: summary.Unknown ?? 0,
+    };
+  }, [historyData]);
 
-  const handleExportHistoryCsv = () => {
-    exportToCsv(
-      `sms-history-${histFrom}_to_${histTo}.csv`,
-      ['Date & Time', 'Recipient', 'Mobile', 'SMS Type', 'Branch', 'Status', 'Message'],
-      filteredHistory.map((l) => [
-        formatDateTimeShort(l.sentAt),
-        l.recipientName,
-        l.mobile,
-        l.type,
-        getBranchName(l.branchId),
-        l.status,
-        l.message,
-      ])
-    );
+  const historyTypeLabel = (trigger: string) => {
+    if (trigger === 'manual') return 'Campaign';
+    return automationRules?.results.find((rule) => rule.trigger === trigger)?.label
+      ?? trigger.replaceAll('_', ' ');
+  };
+
+  const handleExportHistory = async () => {
+    setHistoryError('');
+    try {
+      await exportRecords('sms/messages', {
+        from: histFrom,
+        to: histTo,
+        branch: histBranch,
+        search: histSearch.trim(),
+        trigger: histType === 'all' ? '' : histType,
+        status: histStatus === 'all' ? '' : histStatus,
+      }, 'xlsx');
+    } catch (error) {
+      setHistoryError(error instanceof Error ? error.message : 'Unable to export SMS history.');
+    }
   };
 
   // --- Templates State ---
@@ -765,12 +817,6 @@ export const SmsManagementPage: React.FC = () => {
     setTemplateModalOpen(false);
   };
 
-  const failedTotalBadge = state.smsLogs.filter(
-    (l) =>
-      l.status === 'Failed (Demo)' &&
-      (effectiveBranchId === 'all' || l.branchId === effectiveBranchId)
-  ).length;
-
   return (
     <div className="space-y-4">
       <PageHeader
@@ -787,7 +833,7 @@ export const SmsManagementPage: React.FC = () => {
                 variant="secondary"
                 size="sm"
                 icon={<Download className="w-3.5 h-3.5" />}
-                onClick={handleExportHistoryCsv}
+                onClick={() => void handleExportHistory()}
               >
                 Export Excel
               </Button>
@@ -843,7 +889,7 @@ export const SmsManagementPage: React.FC = () => {
           {
             id: 'history',
             label: 'SMS History',
-            count: failedTotalBadge > 0 ? failedTotalBadge : undefined,
+            count: historySummary.failed > 0 ? historySummary.failed : undefined,
           },
           { id: 'templates', label: 'Templates', count: state.templates.length },
         ]}
@@ -1105,6 +1151,7 @@ export const SmsManagementPage: React.FC = () => {
 
                 <Field label="Message Text" required>
                   <textarea
+                    aria-label="Message Text"
                     rows={4}
                     value={campaignMessage}
                     onChange={(e) => setCampaignMessage(e.target.value)}
@@ -1144,6 +1191,11 @@ export const SmsManagementPage: React.FC = () => {
                       {(campaignMessage.includes('{customer_name}') ||
                         campaignMessage.includes('{employee_name}')) &&
                         ' Legacy {customer_name}/{employee_name} placeholders also resolve to each person’s own name.'}
+                    </p>
+                  )}
+                  {campaignHasSalePlaceholders && (
+                    <p role="alert" className="mt-1.5 text-[11.5px] text-red-700">
+                      {campaignSalePlaceholderMessage}
                     </p>
                   )}
                 </Field>
@@ -1194,7 +1246,8 @@ export const SmsManagementPage: React.FC = () => {
                   disabled={
                     !currentPermissions.sendCampaignSms ||
                     selectedRecipientObjects.length === 0 ||
-                    !campaignMessage.trim()
+                    !campaignMessage.trim() ||
+                    campaignHasSalePlaceholders
                   }
                   onClick={() => setConfirmSendOpen(true)}
                 >
@@ -1244,10 +1297,12 @@ export const SmsManagementPage: React.FC = () => {
 
       {/* TAB 3: SMS HISTORY */}
       {tab === 'history' && (
-        <div className="space-y-3 print-container">
+        !currentPermissions.viewAllBranches ? (
+          <p className="bg-white border border-slate-200 rounded-[6px] p-4 text-sm">Only the organization owner can view SMS history.</p>
+        ) : <div className="space-y-3 print-container">
           <PrintHeader
             title="SMS History Report"
-            subtitle={`${formatDateShort(histFrom)} to ${formatDateShort(histTo)} · ${getBranchName(histBranch)}`}
+            subtitle={`${histFrom ? formatDateShort(histFrom) : 'All dates'} to ${histTo ? formatDateShort(histTo) : 'Present'} · ${getBranchName(histBranch)}`}
           />
 
           {/* Totals strip */}
@@ -1257,16 +1312,20 @@ export const SmsManagementPage: React.FC = () => {
               <strong className="text-[#0F172A] tabular-nums">{historySummary.total}</strong>
             </span>
             <span className="text-slate-600">
-              Sent / Delivered:{' '}
-              <strong className="text-[#15803D] tabular-nums">{historySummary.sent}</strong>
+              Accepted by provider:{' '}
+              <strong className="text-[#15803D] tabular-nums">{historySummary.accepted}</strong>
             </span>
             <span className="text-slate-600">
               Failed:{' '}
               <strong className="text-[#B91C1C] tabular-nums">{historySummary.failed}</strong>
             </span>
             <span className="text-slate-600">
-              Pending:{' '}
+              Pending / sending:{' '}
               <strong className="text-[#B45309] tabular-nums">{historySummary.pending}</strong>
+            </span>
+            <span className="text-slate-600">
+              Unknown:{' '}
+              <strong className="text-[#B45309] tabular-nums">{historySummary.unknown}</strong>
             </span>
           </div>
 
@@ -1274,35 +1333,33 @@ export const SmsManagementPage: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-[6px] p-3 flex flex-wrap items-center gap-2 no-print">
             <SearchInput
               value={histSearch}
-              onChange={setHistSearch}
+              onChange={(value) => { setHistSearch(value); setHistoryPage(1); }}
               placeholder="Search recipient, mobile, text"
               className="w-full sm:w-[210px]"
             />
             <DateRangeFilter
               startDate={histFrom}
               endDate={histTo}
-              onStartDateChange={setHistFrom}
-              onEndDateChange={setHistTo}
+              onStartDateChange={(value) => { setHistFrom(value); setHistoryPage(1); }}
+              onEndDateChange={(value) => { setHistTo(value); setHistoryPage(1); }}
             />
             <select
               aria-label="Filter by SMS type"
               value={histType}
-              onChange={(e) => setHistType(e.target.value)}
+              onChange={(e) => { setHistType(e.target.value); setHistoryPage(1); }}
               className="h-8 px-2 text-[12.5px] bg-white border border-slate-300 rounded-[6px] text-[#0F172A]"
             >
               <option value="all">All Types</option>
-              <option value="Visit Thank-you">Visit Thank-you</option>
-              <option value="Inquiry">Inquiry</option>
-              <option value="Sales">Sales</option>
-              <option value="Birthday">Birthday</option>
-              <option value="Campaign">Campaign</option>
-              <option value="Test">Test</option>
+              <option value="manual">Campaign</option>
+              {automationRules?.results.map((rule) => (
+                <option key={rule.trigger} value={rule.trigger}>{rule.label}</option>
+              ))}
             </select>
             {currentPermissions.viewAllBranches && (
               <select
                 aria-label="Filter by branch"
                 value={histBranch}
-                onChange={(e) => setHistBranch(e.target.value)}
+                onChange={(e) => { setHistBranch(e.target.value); setHistoryPage(1); }}
                 className="h-8 px-2 text-[12.5px] bg-white border border-slate-300 rounded-[6px] text-[#0F172A]"
               >
                 <option value="all">All Branches</option>
@@ -1316,16 +1373,27 @@ export const SmsManagementPage: React.FC = () => {
             <select
               aria-label="Filter by SMS status"
               value={histStatus}
-              onChange={(e) => setHistStatus(e.target.value)}
+              onChange={(e) => { setHistStatus(e.target.value); setHistoryPage(1); }}
               className="h-8 px-2 text-[12.5px] bg-white border border-slate-300 rounded-[6px] text-[#0F172A]"
             >
               <option value="all">All Statuses</option>
-              <option value="Delivered">Delivered</option>
-              <option value="Sent">Sent</option>
+              <option value="Sending">Sending</option>
+              <option value="Queued">Queued</option>
               <option value="Failed">Failed</option>
               <option value="Pending">Pending</option>
+              <option value="Unknown">Unknown</option>
+              <option value="Cancelled">Cancelled</option>
             </select>
+            <Button size="sm" variant="secondary" disabled={historyLoading} onClick={() => setHistoryRetry((value) => value + 1)}>
+              Refresh history
+            </Button>
           </div>
+          {historyError && (
+            <div className="bg-white border border-red-200 rounded-[6px] p-3 flex items-center justify-between gap-3">
+              <p role="alert" className="text-sm text-red-800">{historyError}</p>
+              <Button size="sm" variant="secondary" onClick={() => setHistoryRetry((value) => value + 1)}>Retry</Button>
+            </div>
+          )}
 
           {/* Table */}
           <div className="bg-white border border-slate-200 rounded-[6px] overflow-hidden">
@@ -1343,27 +1411,31 @@ export const SmsManagementPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-[13px]">
-                  {historyPagination.paginatedItems.length === 0 ? (
+                  {historyLoading || (!historyData && !historyError) ? (
+                    <tr>
+                      <td colSpan={7} className="p-5 text-center text-slate-600" role="status">Loading SMS history...</td>
+                    </tr>
+                  ) : historyData && historyData.results.length === 0 ? (
                     <tr>
                       <td colSpan={7}>
                         <EmptyState title="No SMS records match your filters" />
                       </td>
                     </tr>
-                  ) : (
-                    historyPagination.paginatedItems.map((log) => (
+                  ) : historyData ? (
+                    historyData.results.map((log) => (
                       <tr key={log.id} className="hover:bg-slate-50/70">
                         <td className="py-2.5 px-3.5 text-slate-600 tabular-nums whitespace-nowrap">
-                          {formatDateTimeShort(log.sentAt)}
+                          {formatDateTimeShort(log.processed_at || log.created_at)}
                         </td>
                         <td className="py-2.5 px-3 font-medium text-[#0F172A]">
-                          {log.recipientName}
+                          {log.recipient_name || log.recipient}
                         </td>
                         <td className="py-2.5 px-3 font-mono-num text-slate-700 whitespace-nowrap">
-                          {log.mobile}
+                          {log.recipient}
                         </td>
-                        <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">{log.type}</td>
+                        <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">{historyTypeLabel(log.trigger)}</td>
                         <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">
-                          {getBranchName(log.branchId)}
+                          {log.branch || '-'}
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
                           <StatusBadge status={log.status} />
@@ -1378,32 +1450,29 @@ export const SmsManagementPage: React.FC = () => {
                             >
                               Details
                             </Button>
-                            {log.status === 'Failed (Demo)' && (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                icon={<RefreshCw className="w-3.5 h-3.5" />}
-                                onClick={() => retryFailedSms(log.id)}
-                              >
-                                Retry
-                              </Button>
-                            )}
                           </div>
                         </td>
                       </tr>
                     ))
+                  ) : (
+                    <tr>
+                      <td colSpan={7} className="p-5 text-center text-slate-600">SMS history could not be loaded.</td>
+                    </tr>
                   )}
                 </tbody>
               </table>
             </div>
-            <PaginationBar
-              page={historyPagination.page}
-              totalPages={historyPagination.totalPages}
-              totalItems={historyPagination.totalItems}
-              pageSize={historyPagination.pageSize}
-              offset={historyPagination.offset}
-              onPageChange={historyPagination.setPage}
-            />
+            {historyData && (
+              <PaginationBar
+                page={historyPage}
+                totalPages={historyData.total_pages}
+                totalItems={historyData.count}
+                pageSize={historyData.page_size}
+                offset={(historyPage - 1) * historyData.page_size}
+                onPageChange={setHistoryPage}
+                showGoToPage
+              />
+            )}
           </div>
         </div>
       )}
@@ -1493,19 +1562,6 @@ export const SmsManagementPage: React.FC = () => {
         title="SMS Details"
         footer={
           <div className="flex items-center gap-2">
-            {viewingSms?.status === 'Failed (Demo)' && (
-              <Button
-                size="sm"
-                variant="primary"
-                icon={<RefreshCw className="w-3.5 h-3.5" />}
-                onClick={() => {
-                  retryFailedSms(viewingSms.id);
-                  setViewingSms(null);
-                }}
-              >
-                Retry Now
-              </Button>
-            )}
             <Button size="sm" variant="secondary" onClick={() => setViewingSms(null)}>
               Close
             </Button>
@@ -1517,24 +1573,24 @@ export const SmsManagementPage: React.FC = () => {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <div className="text-[11.5px] text-slate-500">Recipient</div>
-                <div className="font-medium text-[#0F172A]">{viewingSms.recipientName}</div>
+                <div className="font-medium text-[#0F172A]">{viewingSms.recipient_name || viewingSms.recipient}</div>
               </div>
               <div>
                 <div className="text-[11.5px] text-slate-500">Mobile Number</div>
-                <div className="font-mono-num text-[#0F172A]">{viewingSms.mobile}</div>
+                <div className="font-mono-num text-[#0F172A]">{viewingSms.recipient}</div>
               </div>
               <div>
                 <div className="text-[11.5px] text-slate-500">Type</div>
-                <div className="text-[#0F172A]">{viewingSms.type}</div>
+                <div className="text-[#0F172A]">{historyTypeLabel(viewingSms.trigger)}</div>
               </div>
               <div>
                 <div className="text-[11.5px] text-slate-500">Branch</div>
-                <div className="text-[#0F172A]">{getBranchName(viewingSms.branchId)}</div>
+                <div className="text-[#0F172A]">{viewingSms.branch || '-'}</div>
               </div>
               <div>
                 <div className="text-[11.5px] text-slate-500">Date &amp; Time</div>
                 <div className="text-[#0F172A] tabular-nums">
-                  {formatDateTimeShort(viewingSms.sentAt)}
+                  {formatDateTimeShort(viewingSms.processed_at || viewingSms.created_at)}
                 </div>
               </div>
               <div>
@@ -1545,9 +1601,9 @@ export const SmsManagementPage: React.FC = () => {
               </div>
             </div>
 
-            {viewingSms.errorReason && (
+            {viewingSms.detail && (
               <div className="border border-red-200 bg-red-50/70 rounded-[6px] px-3 py-2 text-[12.5px] text-[#B91C1C]">
-                {viewingSms.errorReason}
+                {viewingSms.detail}
               </div>
             )}
 

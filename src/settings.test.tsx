@@ -25,7 +25,8 @@ beforeEach(() => { window.history.replaceState(null, '', '/');
   ];
   vi.stubGlobal('crypto', {randomUUID: vi.fn(() => 'a0e9d645-9137-4a78-b921-1bc0f829de38')});
   vi.stubGlobal('fetch', vi.fn(async (input: string, options?: RequestInit) => {
-    const path = new URL(String(input), 'http://localhost').pathname;
+    const requestUrl = new URL(String(input), 'http://localhost');
+    const path = requestUrl.pathname;
     const method = options?.method || 'GET'; const body = options?.body ? JSON.parse(String(options.body)) : {};
     requests.push({path, method, body});
     if (path === '/api/auth/me/') return json({user});
@@ -37,6 +38,16 @@ beforeEach(() => { window.history.replaceState(null, '', '/');
     if (path === '/api/workspace/sms/rules/') {
       if (method === 'PATCH') automationRules = automationRules.map(rule => rule.trigger === body.trigger ? {...rule, ...body} : rule);
       return json({results: automationRules, placeholders: ['customer_name', 'employee_name'], timezone: 'Asia/Kathmandu'});
+    }
+    if (path === '/api/workspace/sms/messages/' && method === 'GET') {
+      const allMessages = Array.from({length: 32}, (_, index) => ({
+        id: index + 1, campaign_id: 55, trigger: 'manual', recipient: `980000${String(index + 1).padStart(4, '0')}`,
+        recipient_name: `Recipient ${index + 1}`, message: `Campaign message ${index + 1}`, scheduled_at: '2026-12-11T10:00:00Z',
+        status: 'Queued', detail: '', sender_id: 'School', sms_count: 1, created_at: '2026-12-11T09:00:00Z',
+        processed_at: '2026-12-11T10:00:00Z', attempts: 1, retryable: false, branch: 'Main',
+      }));
+      const page = Number(requestUrl.searchParams.get('page') || 1);
+      return json({results: allMessages.slice((page - 1) * 15, page * 15), count: 32, page, page_size: 15, total_pages: 3, summary: {Queued: 32}});
     }
     if (path === '/api/workspace/sms/messages/' && method === 'POST') return campaignFail ? json({error: 'Sparrow sender is not approved.'}, 400) : json({created: 2, campaign_id: 55}, 201);
     if (path === '/api/workspace/sms/queue/') return json({worker: {online: false}, gateway: {ready: true, error: ''}, campaigns: [{id: 55, counts: {Pending: 2}}]});
@@ -173,6 +184,25 @@ describe('SMS settings and trimmed settings navigation', () => {
     expect(screen.queryByText(/Delivered \(Demo\)/)).toBeNull();
   });
 
+  it('loads all server SMS history pages and supports next, previous, and go to page', async () => {
+    render(<App />);
+    await screen.findByRole('heading', {name: 'Dashboard'});
+    fireEvent.click(screen.getAllByRole('link', {name: 'SMS Management'})[0]);
+    fireEvent.click(await screen.findByRole('tab', {name: /SMS History/}));
+    await screen.findByText('Recipient 1');
+    expect(screen.getByText('1–15')).toBeTruthy();
+    expect(screen.getAllByText('32').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', {name: 'Next'}));
+    await screen.findByText('Recipient 16');
+    fireEvent.change(screen.getByRole('spinbutton', {name: 'Go to page number'}), {target: {value: '3'}});
+    fireEvent.click(screen.getByRole('button', {name: 'Go'}));
+    await screen.findByText('Recipient 31');
+    expect(screen.getByText('31–32')).toBeTruthy();
+    expect((screen.getByRole('button', {name: 'Next'}) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', {name: 'Previous'}));
+    await screen.findByText('Recipient 16');
+  });
+
   it('surfaces live campaign errors and does not report simulated delivery', async () => {
     campaignFail = true;
     render(<App />);
@@ -186,6 +216,18 @@ describe('SMS settings and trimmed settings navigation', () => {
     await screen.findByText(/Sparrow sender is not approved/);
     expect(screen.queryByText(/Campaign completed \(Demo\)/)).toBeNull();
     expect(requests.filter(request => request.path.endsWith('/sms/messages/') && request.method === 'POST')).toHaveLength(1);
+  });
+
+  it('blocks bulk campaigns that require sale-specific amount or reference values', async () => {
+    render(<App />);
+    await screen.findByRole('heading', {name: 'Dashboard'});
+    fireEvent.click(screen.getAllByRole('link', {name: 'SMS Management'})[0]);
+    await screen.findByText('Campaign Customer');
+    fireEvent.click(screen.getByRole('checkbox', {name: /Send to all \(2\)/}));
+    fireEvent.change(screen.getByLabelText('Message Text'), {target: {value: 'Purchase {amount}, reference {reference_number}'}});
+    expect(screen.getByRole('alert').textContent).toContain('sale-recorded automation');
+    expect((screen.getByRole('button', {name: 'Send SMS (2)'}) as HTMLButtonElement).disabled).toBe(true);
+    expect(requests.filter(request => request.path.endsWith('/sms/messages/') && request.method === 'POST')).toHaveLength(0);
   });
 
   it('loads persistent automation settings and saves toggle changes to the backend', async () => {
