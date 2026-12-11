@@ -5,7 +5,7 @@ import {useWorkspace} from '../context/WorkspaceContext';
 import {visitUrl} from '../navigation';
 import {PageHeader} from '../components/ui/PageHeader';
 import {Button} from '../components/ui/Button';
-import {FilterCard,TextField,SelectField,Notice,LiveTable,ServerPagination,ExportActions} from '../components/WorkspaceUI';
+import {FilterCard,TextField,SelectField,Notice,LiveTable,ServerPagination,ExportActions,filterControlClass} from '../components/WorkspaceUI';
 
 type FlatRow={id:number;[key:string]:string|number|null};
 interface Totals {customer_registrations:number;inquiries:number;sales_count:number;sales_value:string;projects:number;work:number;site_visits:number;activities:number;followups:number;overdue_work:number;overdue_followups:number;daily_reports:number;field_reports:number;sms?:number;conversion:{won:number;lost:number;rate:string|null};distributions:Record<string,{label:string;count:number}[]>;project_estimates:{currency:string;value:string}[]}
@@ -29,7 +29,7 @@ export function ReportsPage(){
  function clear(){const empty=cleanFilters();setDraft(empty);setFilters(empty);setPage(1)}
  const options=data?.filter_options||{};
  return <div className="space-y-4"><PageHeader title="Reports" description="Live operational overview and complete filtered records from the backend." actions={<Button onClick={()=>setRevision(x=>x+1)}>Refresh reports</Button>}/>
- <nav aria-label="Report sections" className="flex flex-wrap gap-2">{visibleSections.map(([key,label])=><Button key={key} size="sm" variant={section===key?'primary':'secondary'} onClick={()=>navigate('reports',key)}>{label}</Button>)}</nav>
+ <label className="inline-flex items-center gap-2 text-[12.5px] font-medium text-slate-700">Report section<select aria-label="Report section" className={filterControlClass} value={section} onChange={event=>navigate('reports',event.target.value)}>{visibleSections.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
  <form onSubmit={apply}><FilterCard summary={<span>{loading?'Loading report...':`${data?.count||0} matching records`} {data?.date_basis&&` | ${data.date_basis}`}</span>}>
  <TextField label="Report from" type="date" value={draft.from} onChange={from=>setDraft({...draft,from})}/><TextField label="Report to" type="date" value={draft.to} onChange={to=>setDraft({...draft,to})}/><SelectField label="Report branch" value={draft.branch} onChange={branch=>setDraft({...draft,branch,employee:''})} options={workspace.data?.branches||[]}/>
  {!['overview','branchwise'].includes(section)&&<TextField label="Search report records" value={draft.search} onChange={search=>setDraft({...draft,search})}/>}

@@ -203,6 +203,18 @@ describe('server-backed branch and employee pages', () => {
   });
 });
 
+describe('report section navigation', () => {
+  it('uses a dropdown to switch report sections', async () => {
+    await navigate('Reports', 'Reports');
+    const section = screen.getByLabelText('Report section') as HTMLSelectElement;
+    expect(section.value).toBe('overview');
+    fireEvent.change(section, {target: {value: 'customers'}});
+    await waitFor(() => expect(window.location.pathname).toBe('/reports/customers'));
+    expect((screen.getByLabelText('Report section') as HTMLSelectElement).value).toBe('customers');
+    expect(screen.queryByRole('button', {name: 'Overall overview'})).toBeNull();
+  });
+});
+
 describe('persistent customers', () => {
   it('shows saved customer details and submits edits to the API', async () => {
     await navigate('Customers', 'Customers');
