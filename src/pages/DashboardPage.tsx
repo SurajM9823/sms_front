@@ -31,7 +31,7 @@ export function DashboardPage() {
     if (workspace.loading) return () => controller.abort();
     if (workspace.error || !workspace.data) {setError(workspace.error || 'Unable to load workspace. Please retry.'); setLoading(false); return () => controller.abort();}
     if (!from || !to) {setError('Choose both overview dates.'); setLoading(false); return () => controller.abort();}
-    const branchParam = branch !== 'all' ? {branch} : {};
+    const branchParam: Record<string,string> = branch !== 'all' ? {branch} : {};
     Promise.all([
       get<Overview>('crm/overview', {from, to, branch}, controller.signal),
       get<Directory<{id: number; status: string}>>('projects', {...branchParam, page_size: 100}, controller.signal).catch(() => null),

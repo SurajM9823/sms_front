@@ -77,3 +77,7 @@ SMS Management now uses saved backend rules/templates, owner-only manual/schedul
 ## Inquiry and sale selections
 
 Inquiry registration and Record Sale use searchable multi-select employees and products/categories. Inline custom categories persist in one organization catalog shared by both forms. Lists/details show the complete selections. Changing branch clears employee selections; failed saves retain selections and retry references. Deploy backend migrations through 0020 first. See [Change 11](../sms_back/docs/requirements/DEPLOYMENT_CHECK_11.md).
+
+## Bulk campaign sending
+
+The existing `/sms/campaigns` form now supports selected recipients, all customers, all employees or everyone, with an optional branch filter and recipient-count preview. The compact queue panel shows token/gateway readiness, scheduler status, batch progress and pause controls. History supports campaign filtering, bulk cancellation and safe failed-message retries, with five-second refresh. Apply backend migration 0021 and restart the backend sender after deploying. See [Change 12](../sms_back/docs/requirements/DEPLOYMENT_CHECK_12.md).

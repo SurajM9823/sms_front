@@ -12,10 +12,10 @@ vi.mock('./api/workspace',()=>({get:vi.fn(),mutate:vi.fn(),exportRecords:vi.fn()
 vi.mock('./context/AuthContext',()=>({useAuth:()=>({user:{id:1}})}));
 vi.mock('./context/WorkspaceContext',()=>({useWorkspace:()=>({data:{permissions:{manage_branches:true,manage_employees:true},branches:[{id:1,name:'Main',status:'Active'}],employees:[{id:9,user_id:2,name:'First engineer',branch_id:1,status:'Active'},{id:10,user_id:3,name:'Second engineer',branch_id:1,status:'Active'}]}})}));
 vi.mock('./context/AppContext',()=>({useApp:()=>{const route=useRoute();return {activeSubTab:route.subTab,navigate:navigatePage}}}));
-let work:any,rule:any,messages:any[];
+let work:any,rule:any,messages:any[],queuePaused:boolean;
 const directory=(results:any[])=>({results,count:results.length,page:1,page_size:15,total_pages:1});
 beforeEach(()=>{
-  vi.clearAllMocks();window.history.replaceState(null,'','/work');
+  vi.clearAllMocks();window.history.replaceState(null,'','/work');queuePaused=false;
   work={id:7,title:'Measure kitchen',work_type:'Site visit',priority:'High',status:'Assigned',customer:{id:3,name:'Customer One',mobile:'9800000001'},branch:{id:1,name:'Main'},project:{id:4,name:'Kitchen'},assigned_employee:{id:9,name:'First engineer'},due_at:'2027-01-10T06:00:00Z',location:'Site A',instructions:'Check floor',outcome:'',next_action:'',next_date:null,occurred_at:null,version:0,overdue:false,actions:['start','submit','reassign','cancel'],history:[],attachments:[]};
   rule={trigger:'customer_registered',label:'Customer welcome',audience:'Customer',enabled:false,template:'Welcome {customer}',delay_minutes:0,lead_minutes:60,send_hour:9};messages=[{id:5,trigger:'manual',recipient:'9800000001',recipient_name:'Customer',message:'Hello',scheduled_at:'2027-01-01T06:00:00Z',status:'Pending',detail:''}];
   vi.mocked(get).mockImplementation(async(path:string)=>{
@@ -27,6 +27,8 @@ beforeEach(()=>{
     if(path==='sms/rules')return {results:[rule],placeholders:['customer','organization'],timezone:'Asia/Kathmandu'} as any;
     if(path==='sms/policy')return {quiet_hours_enabled:true,quiet_start_hour:20,quiet_end_hour:8,timezone:'Asia/Kathmandu'} as any;
     if(path==='sms/messages')return directory(messages) as any;
+    if(path==='sms/queue')return {paused:queuePaused,counts:{Pending:messages.filter(m=>m.status==='Pending').length},due:1,gateway:{ready:true,enabled:true,has_token:true,error:''},worker:{online:true,heartbeat_at:'2026-12-11T00:00:00Z',error:''},campaigns:[]} as any;
+    if(path==='sms/audience')return {count:2,skipped:1} as any;
     if(path==='site-visits')return directory([{id:1,...work,project:'Kitchen',customer:work.customer,branch:'Main',type:'Site visit',occurred_at:'2026-12-10T06:00:00Z',employee:'First engineer',work_id:7,status:'Submitted',outcome:'Measured floor'}]) as any;
     return directory([]) as any;
   });
@@ -38,6 +40,7 @@ beforeEach(()=>{
     }
     if(path==='sms/rules'){rule={...rule,...data};return {results:[rule],placeholders:['customer','organization'],timezone:'Asia/Kathmandu'}}
     if(path==='sms/messages/5'){messages=[{...messages[0],status:'Cancelled'}];return messages[0]}
+    if(path==='sms/queue/action'){if(data.action==='pause'||data.action==='resume')queuePaused=data.action==='pause';if(data.action==='cancel_pending')messages=messages.map(m=>({...m,status:'Cancelled'}));return {changed:1} as any}
     return {created:1} as any;
   });
 });
@@ -115,4 +118,26 @@ it('retains a failed message and reuses its request reference on retry',async()=
   fireEvent.click(screen.getByRole('button',{name:'Queue messages'}));await screen.findByText('Hello');
   const calls=vi.mocked(mutate).mock.calls.filter(([path])=>path==='sms/messages');
   expect(calls).toHaveLength(2);expect((calls[0][1] as any).request_id).toBe((calls[1][1] as any).request_id);
+});
+
+it('queues all customers in one campaign without manually entering numbers',async()=>{
+  window.history.replaceState(null,'','/sms/campaigns');render(<SmsWorkflowPage/>);
+  fireEvent.change(screen.getByLabelText('Send to'),{target:{value:'all_customers'}});
+  await screen.findByText(/2 unique recipients/);
+  fireEvent.change(screen.getByLabelText('Message',{selector:'textarea'}),{target:{value:'Customer campaign'}});
+  vi.mocked(mutate).mockResolvedValueOnce({created:2,campaign_id:77});
+  fireEvent.click(screen.getByRole('button',{name:'Queue messages'}));await screen.findByText('Hello');
+  expect(mutate).toHaveBeenCalledWith('sms/messages',expect.objectContaining({audience:'all_customers',message:'Customer campaign',recipients:[]}));
+  expect(window.location.pathname+window.location.search).toBe('/sms/history?campaign=77');
+  expect(get).toHaveBeenCalledWith('sms/messages',expect.objectContaining({campaign:'77'}),expect.any(AbortSignal));
+});
+
+it('pauses the queue and cancels selected pending messages',async()=>{
+  window.history.replaceState(null,'','/sms/history');render(<SmsWorkflowPage/>);
+  await screen.findByText('Hello');fireEvent.click(screen.getByRole('button',{name:'Pause sending'}));
+  await screen.findByRole('button',{name:'Resume sending'});
+  expect(mutate).toHaveBeenCalledWith('sms/queue/action',{action:'pause'});
+  fireEvent.click(screen.getByLabelText('Select all messages on page'));
+  fireEvent.click(screen.getByRole('button',{name:'Cancel selected pending'}));await screen.findByText('Cancelled');
+  expect(mutate).toHaveBeenCalledWith('sms/queue/action',{action:'cancel_pending',ids:[5]});
 });
