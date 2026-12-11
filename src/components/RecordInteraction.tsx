@@ -3,7 +3,7 @@ import {Directory, get, mutate} from '../api/workspace';
 import {useWorkspace} from '../context/WorkspaceContext';
 import {useApp} from '../context/AppContext';
 import {Button} from './ui/Button';
-import {Modal} from './ui/Modal';
+import {Drawer} from './ui/Drawer';
 import {inputBaseClass, textareaBaseClass} from './ui/FormControls';
 import {Notice, message, TextField, SelectField} from './WorkspaceUI';
 
@@ -41,7 +41,7 @@ export function RecordInteraction({customerId, onClose, onSaved}: {customerId: n
     try {await mutate(`customers/${customerId}/activities`, {...payload, request_id: request.current.id}); onSaved();}
     catch (error) {setError(message(error));} finally {setBusy(false);}
   }
-  return <Modal open onClose={() => !busy && onClose()} title="Record Customer Interaction"><form className="space-y-4" onSubmit={save}>
+  return <Drawer open onClose={() => !busy && onClose()} title="Record Customer Interaction" widthClass="max-w-xl"><form className="space-y-5" onSubmit={save}>
     <Notice error={error} />
     <fieldset disabled={busy} className="space-y-3">
       <SelectField label="Recording branch" options={branches} value={draft.branch} onChange={value => set('branch', value)} all={false} />
@@ -52,6 +52,6 @@ export function RecordInteraction({customerId, onClose, onSaved}: {customerId: n
       <label className="block text-xs">Interaction notes / outcome<textarea aria-label="Interaction notes / outcome" required rows={4} maxLength={4000} value={draft.notes} onChange={event => set('notes', event.target.value)} className={textareaBaseClass} /></label>
     </fieldset>
     <p className="text-xs text-slate-500">Record an interaction that already happened. Use Follow-ups for planned work. This adds history without changing inquiry stages, completing follow-ups or sending SMS.</p>
-    <div className="flex gap-2"><Button type="submit" variant="primary" disabled={busy || loading || !!lookupError}>{busy ? 'Saving...' : 'Save Interaction'}</Button><Button disabled={busy} onClick={onClose}>Cancel</Button></div>
-  </form></Modal>;
+    <div className="flex gap-2 pt-3 border-t border-slate-200"><Button type="submit" variant="primary" disabled={busy || loading || !!lookupError}>{busy ? 'Saving...' : 'Save Interaction'}</Button><Button disabled={busy} onClick={onClose}>Cancel</Button></div>
+  </form></Drawer>;
 }

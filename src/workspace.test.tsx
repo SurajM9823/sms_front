@@ -276,7 +276,7 @@ describe('shared customer directory', () => {
     fireEvent.click(screen.getByRole('button', {name: 'View'}));
     expect(screen.queryByRole('button', {name: 'Edit Customer'})).toBeNull();
     expect(screen.getByText(/Contact the registering branch/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', {name: 'Close modal'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Close drawer'}));
     fireEvent.click(screen.getByRole('button', {name: 'Add Customer'}));
     const modal = screen.getByRole('dialog');
     expect((within(modal).getByLabelText('Branch') as HTMLSelectElement).value).toBe('2');
@@ -441,7 +441,7 @@ describe('follow-up schedule changes', () => {
     const history = screen.getByRole('dialog');
     await within(history).findByText('Customer requested another time');
     expect(within(history).getByText('Rescheduled')).toBeTruthy();
-    fireEvent.click(within(history).getByRole('button', {name: 'Close modal'}));
+    fireEvent.click(within(history).getByRole('button', {name: 'Close drawer'}));
     onMutate = () => {throw new Error('This follow-up changed. Refresh and retry.');};
     fireEvent.click(screen.getByRole('button', {name: 'Reschedule'}));
     const dialog = screen.getByRole('dialog');

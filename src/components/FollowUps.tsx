@@ -2,7 +2,7 @@ import React, {useRef, useState} from 'react';
 import {mutate, Option} from '../api/workspace';
 import {useWorkspace} from '../context/WorkspaceContext';
 import {Button} from './ui/Button';
-import {Modal} from './ui/Modal';
+import {Drawer} from './ui/Drawer';
 import {inputBaseClass, textareaBaseClass} from './ui/FormControls';
 import {useDirectory, LiveTable, ServerPagination, TextField, Notice, message} from './WorkspaceUI';
 
@@ -43,13 +43,13 @@ export function ScheduleFollowUp({inquiry, onClose, onSaved}: {inquiry: FollowUp
     try {await mutate('follow-ups', {...payload, request_id: request.current.id}); onSaved();}
     catch (error) {setError(message(error));} finally {setBusy(false);}
   }
-  return <Modal open onClose={() => !busy && onClose()} title={`Schedule follow-up · Inquiry #${inquiry.id}`}>
-    <form onSubmit={save} className="space-y-4"><p className="text-sm">{inquiry.customer_name} · {inquiry.branch.name}</p><Notice error={error} />
+  return <Drawer open onClose={() => !busy && onClose()} title={`Schedule follow-up · Inquiry #${inquiry.id}`} widthClass="max-w-xl">
+    <form onSubmit={save} className="space-y-5"><p className="text-sm">{inquiry.customer_name} · {inquiry.branch.name}</p><Notice error={error} />
       <fieldset disabled={busy}><ScheduleFields draft={draft} setDraft={setDraft} branchId={inquiry.branch.id} /></fieldset>
       <p className="text-xs text-slate-500">The action will appear in pending and overdue work. No SMS is sent.</p>
-      <div className="flex gap-2"><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving...' : 'Save Follow-up'}</Button><Button disabled={busy} onClick={onClose}>Cancel</Button></div>
+      <div className="flex gap-2 pt-3 border-t border-slate-200"><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving...' : 'Save Follow-up'}</Button><Button disabled={busy} onClick={onClose}>Cancel</Button></div>
     </form>
-  </Modal>;
+  </Drawer>;
 }
 
 function CompleteFollowUp({row, onClose, onSaved}: {row: FollowUpRow; onClose: () => void; onSaved: () => void}) {
@@ -64,8 +64,8 @@ function CompleteFollowUp({row, onClose, onSaved}: {row: FollowUpRow; onClose: (
     try {await mutate(`follow-ups/${row.id}/complete`, payload); onSaved();}
     catch (error) {setError(message(error));} finally {setBusy(false);}
   }
-  return <Modal open onClose={() => !busy && onClose()} title={`Complete follow-up #${row.id}`}>
-    <form onSubmit={complete} className="space-y-4"><p className="text-sm">{row.customer_name} · {row.action}</p><Notice error={error} />
+  return <Drawer open onClose={() => !busy && onClose()} title={`Complete follow-up #${row.id}`} widthClass="max-w-xl">
+    <form onSubmit={complete} className="space-y-5"><p className="text-sm">{row.customer_name} · {row.action}</p><Notice error={error} />
       <fieldset disabled={busy} className="space-y-3">
         <label className="block text-xs">Follow-up outcome<select aria-label="Follow-up outcome" required className={inputBaseClass} value={outcome} onChange={event => setOutcome(event.target.value)}><option value="">Choose outcome...</option>{outcomes.map(value => <option key={value}>{value}</option>)}</select></label>
         <label className="block text-xs">Outcome notes<textarea aria-label="Outcome notes" required maxLength={2000} rows={3} className={textareaBaseClass} value={notes} onChange={event => setNotes(event.target.value)} /></label>
@@ -73,9 +73,9 @@ function CompleteFollowUp({row, onClose, onSaved}: {row: FollowUpRow; onClose: (
         {scheduleNext && <ScheduleFields draft={next} setDraft={setNext} branchId={row.branch.id} />}
       </fieldset>
       <p className="text-xs text-slate-500">Completion records this action and outcome in customer history. It does not mark the inquiry won or lost.</p>
-      <div className="flex gap-2"><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving...' : 'Complete Follow-up'}</Button><Button disabled={busy} onClick={onClose}>Cancel</Button></div>
+      <div className="flex gap-2 pt-3 border-t border-slate-200"><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving...' : 'Complete Follow-up'}</Button><Button disabled={busy} onClick={onClose}>Cancel</Button></div>
     </form>
-  </Modal>;
+  </Drawer>;
 }
 
 function ChangeFollowUp({row, kind, onClose, onSaved}: {row: FollowUpRow; kind: 'reschedule' | 'cancel'; onClose: () => void; onSaved: () => void}) {
@@ -91,8 +91,8 @@ function ChangeFollowUp({row, kind, onClose, onSaved}: {row: FollowUpRow; kind: 
     try {await mutate(`follow-ups/${row.id}/${kind}`, {...payload, request_id: request.current.id}); onSaved();}
     catch (error) {setError(message(error));} finally {setBusy(false);}
   }
-  return <Modal open onClose={() => !busy && onClose()} title={`${kind === 'reschedule' ? 'Reschedule' : 'Cancel'} follow-up #${row.id}`}>
-    <form className="space-y-4" onSubmit={save}>
+  return <Drawer open onClose={() => !busy && onClose()} title={`${kind === 'reschedule' ? 'Reschedule' : 'Cancel'} follow-up #${row.id}`} widthClass="max-w-xl">
+    <form className="space-y-5" onSubmit={save}>
       <div className="text-sm"><strong>{row.customer_name} · {row.action}</strong><p>Current due: {new Date(row.due_at).toLocaleString()}</p></div>
       <Notice error={error} />
       <fieldset disabled={busy} className="space-y-3">
@@ -100,16 +100,16 @@ function ChangeFollowUp({row, kind, onClose, onSaved}: {row: FollowUpRow; kind: 
         <label className="block text-xs">Reason for {kind === 'reschedule' ? 'rescheduling' : 'cancellation'}<textarea aria-label={kind === 'reschedule' ? 'Reason for rescheduling' : 'Reason for cancellation'} required maxLength={2000} rows={3} value={reason} onChange={event => setReason(event.target.value)} className={textareaBaseClass} /></label>
       </fieldset>
       <p className="text-xs text-slate-500">{kind === 'reschedule' ? 'The previous schedule and your reason remain in history.' : 'The follow-up stays in history as cancelled. This does not mark the inquiry lost.'} No SMS is sent.</p>
-      <div className="flex gap-2"><Button type="submit" variant={kind === 'cancel' ? 'danger' : 'primary'} disabled={busy}>{busy ? 'Saving...' : kind === 'cancel' ? 'Confirm Cancellation' : 'Save New Schedule'}</Button><Button onClick={onClose} disabled={busy}>Keep Unchanged</Button></div>
+      <div className="flex gap-2 pt-3 border-t border-slate-200"><Button type="submit" variant={kind === 'cancel' ? 'danger' : 'primary'} disabled={busy}>{busy ? 'Saving...' : kind === 'cancel' ? 'Confirm Cancellation' : 'Save New Schedule'}</Button><Button onClick={onClose} disabled={busy}>Keep Unchanged</Button></div>
     </form>
-  </Modal>;
+  </Drawer>;
 }
 
 interface ChangeRow {id: number; kind: string; old_due_at: string; new_due_at: string; old_status: string; new_status: string; reason: string; changed_by: string; changed_at: string}
 function FollowUpHistory({row, onClose}: {row: FollowUpRow; onClose: () => void}) {
   const [page, setPage] = useState(1); const [size, setSize] = useState(15);
   const directory = useDirectory<ChangeRow>(`follow-ups/${row.id}/history`, {page, page_size: size});
-  return <Modal open onClose={onClose} title={`Schedule changes · Follow-up #${row.id}`} maxWidthClass="max-w-3xl">
+  return <Drawer open onClose={onClose} title={`Schedule changes · Follow-up #${row.id}`} widthClass="max-w-3xl">
     <div className="space-y-3"><p className="text-sm">{row.customer_name} · {row.action} · {row.status}</p><p className="text-xs text-slate-500">Created by {row.created_by}. Current due: {new Date(row.due_at).toLocaleString()}. Reschedules and cancellations appear below.</p>
       {directory.error && <Button size="sm" onClick={directory.reload}>Retry change history</Button>}
       <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[
@@ -118,7 +118,7 @@ function FollowUpHistory({row, onClose}: {row: FollowUpRow; onClose: () => void}
         {label: 'Reason', cell: item => item.reason},
       ]} /><ServerPagination data={directory.data} setPage={setPage} setSize={value => {setSize(value); setPage(1);}} />
     </div>
-  </Modal>;
+  </Drawer>;
 }
 
 export function FollowUps({customerId, initialStatus = 'Pending'}: {customerId?: number; initialStatus?: 'Pending' | 'Overdue'}) {

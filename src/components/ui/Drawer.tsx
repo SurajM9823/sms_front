@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 
 interface DrawerProps {
@@ -20,10 +20,16 @@ export const Drawer: React.FC<DrawerProps> = ({
   footer,
   widthClass = 'max-w-md',
 }) => {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        const dialogs = document.querySelectorAll('[role="dialog"]');
+        if (dialogs[dialogs.length - 1] === dialogRef.current) onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -39,13 +45,15 @@ export const Drawer: React.FC<DrawerProps> = ({
         aria-hidden="true"
       />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        className={`relative z-10 w-full ${widthClass} bg-white border-l border-slate-200 shadow-xl flex flex-col h-full`}
+        aria-labelledby={titleId}
+        className={`relative z-10 w-full ${widthClass} bg-white border-l border-slate-200 shadow-xl flex flex-col h-full animate-slide-in-right`}
       >
-        <div className="flex items-start justify-between gap-4 px-5 py-3.5 border-b border-slate-200 shrink-0">
+        <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-200 shrink-0">
           <div>
-            <h2 className="text-[15px] font-semibold text-[#0F172A]">{title}</h2>
+            <h2 id={titleId} className="text-[15px] font-semibold text-[#0F172A]">{title}</h2>
             {subtitle && <p className="text-[12.5px] text-slate-600 mt-0.5">{subtitle}</p>}
           </div>
           <button
@@ -57,9 +65,9 @@ export const Drawer: React.FC<DrawerProps> = ({
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="px-5 py-4 overflow-y-auto flex-1">{children}</div>
+        <div className="px-6 py-5 overflow-y-auto flex-1">{children}</div>
         {footer && (
-          <div className="px-5 py-3 border-t border-slate-200 bg-slate-50/70 flex items-center justify-end gap-2 shrink-0">
+          <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50/70 flex items-center justify-end gap-2 shrink-0">
             {footer}
           </div>
         )}

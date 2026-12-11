@@ -5,7 +5,7 @@ import {useApp} from '../context/AppContext';
 import {get, mutate} from '../api/workspace';
 import {PageHeader} from '../components/ui/PageHeader';
 import {Button} from '../components/ui/Button';
-import {Modal} from '../components/ui/Modal';
+import {Drawer} from '../components/ui/Drawer';
 import {StatusBadge} from '../components/ui/StatusBadge';
 import {RecordSale, SalesHistory} from '../components/SalesWorkspace';
 import {FollowUps} from '../components/FollowUps';
@@ -129,8 +129,8 @@ export function CustomersPage() {
     </>}
     {saleCustomer && <RecordSale customer={saleCustomer} onClose={() => setSaleCustomer(null)} onSaved={linked => {setSaleCustomer(null); setSuccess(linked ? 'Sale saved. Linked inquiry is Won.' : 'Direct sale saved.'); directory.reload();}} />}
     <InquiryRegistration open={inquiryOpen} customer={inquiryCustomer} defaultBranch={branches.length === 1 ? String(branches[0].id) : effectiveBranchId !== 'all' ? effectiveBranchId : ''} types={customerTypes} createType={createType} onClose={() => setInquiryOpen(false)} onSaved={() => {setInquiryOpen(false); setSuccess('Inquiry and initial interaction saved successfully.'); setInquiryRevision(value => value + 1); directory.reload(); window.dispatchEvent(new Event('customers-updated'));}} />
-    <Modal open={open} onClose={() => !busy && setOpen(false)} title={editing ? 'Edit Customer' : 'Add Customer'} maxWidthClass="max-w-2xl">
-      <form onSubmit={save} className="space-y-4">
+    <Drawer open={open} onClose={() => !busy && setOpen(false)} title={editing ? 'Edit Customer' : 'Add Customer'} widthClass="max-w-2xl">
+      <form onSubmit={save} className="space-y-5">
         <Notice error={error} />
         <p className="text-xs text-slate-500">Name, mobile and branch are required. One mobile number identifies one customer across all branches.</p>
         <fieldset disabled={busy} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -146,11 +146,11 @@ export function CustomersPage() {
           {choice('Customer status', draft.status, value => set('status', value), ['Active', 'Inactive'])}
         </fieldset>
         <p className="text-xs text-slate-500">Mobile: 97 or 98 followed by 8 digits; +977 is accepted. Mark a customer inactive to retain their record.</p>
-        <div className="flex gap-2"><Button type="submit" disabled={busy}>{busy ? 'Saving...' : editing ? 'Save Changes' : 'Add Customer'}</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button></div>
+        <div className="flex gap-2 pt-3 border-t border-slate-200"><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving...' : editing ? 'Save Changes' : 'Add Customer'}</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button></div>
       </form>
-    </Modal>
-    <Modal open={!!viewing} onClose={() => {setViewing(null); navigate('customers');}} title={viewing?.name || 'Customer details'} maxWidthClass="max-w-3xl">
+    </Drawer>
+    <Drawer open={!!viewing} onClose={() => {setViewing(null); navigate('customers');}} title={viewing?.name || 'Customer details'} widthClass="max-w-4xl">
       {viewing && <div className="space-y-4"><Button onClick={()=>visitUrl(`/work?customer=${viewing.id}`)}>Plan site visit / work</Button><div className="flex gap-2 flex-wrap">{(['overview', 'inquiries', 'activities', 'followups', 'sales'] as const).map(value => <Button key={value} size="sm" variant={profileTab === value ? 'primary' : 'secondary'} onClick={() => navigate('customers', value, String(viewing.id))}>{value === 'overview' ? 'Overview' : value === 'inquiries' ? 'Inquiries' : value === 'followups' ? 'Follow-ups' : value === 'sales' ? 'Sales History' : 'Activity History'}</Button>)}{viewing.status === 'Active' && <Button size="sm" onClick={() => {setSaleCustomer(viewing); setViewing(null);}}>Record Sale</Button>}<Button size="sm" onClick={() => {setInquiryCustomer(viewing); setViewing(null); setInquiryOpen(true);}}>Record Inquiry</Button></div>{profileTab === 'inquiries' && <InquiryList customerId={viewing.id} />}{profileTab === 'sales' && <SalesHistory customerId={viewing.id} />}{profileTab === 'followups' && <FollowUps customerId={viewing.id} />}{profileTab === 'activities' && <ActivityHistory customerId={viewing.id} canRecord={viewing.status === 'Active' && branches.some(branch => branch.status !== 'Inactive')} />}{profileTab === 'overview' && <><dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">{Object.entries({'Mobile': viewing.mobile, 'Customer type': viewing.customer_type, Company: viewing.company, Email: viewing.email, Branch: viewing.branch.name, Status: viewing.status, 'Contact / billing address': viewing.address, 'Delivery / site address': viewing.delivery_address, Notes: viewing.notes, 'Created': new Date(viewing.created_at).toLocaleDateString()}).map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="text-sm whitespace-pre-wrap break-words">{value || '-'}</dd></div>)}</dl>{viewing.can_edit ? <Button size="sm" onClick={() => edit(viewing)}>Edit Customer</Button> : <p className="text-xs text-slate-500">Shared customer. Contact the registering branch or organization owner to update these details.</p>}</>}</div>}
-    </Modal>
+    </Drawer>
   </div>;
 }

@@ -3,7 +3,7 @@ import {Directory, get, mutate, Option} from '../api/workspace';
 import {useWorkspace} from '../context/WorkspaceContext';
 import {useApp} from '../context/AppContext';
 import {Button} from './ui/Button';
-import {Modal} from './ui/Modal';
+import {Drawer} from './ui/Drawer';
 import {inputBaseClass, textareaBaseClass} from './ui/FormControls';
 import {Notice, message, TextField, SelectField, useDirectory, LiveTable, ServerPagination} from './WorkspaceUI';
 
@@ -59,11 +59,11 @@ export function RecordSale({customer: initialCustomer = null, inquiry: initialIn
     try {await mutate('sales', {...payload, request_id: request.current.id}); window.dispatchEvent(new Event('sales-updated')); onSaved(inquiry !== 'direct');}
     catch (error) {setError(message(error));} finally {setBusy(false);}
   }
-  return <Modal open onClose={() => !busy && onClose()} title="Record Sale" maxWidthClass="max-w-2xl"><form onSubmit={save} className="space-y-4"><Notice error={error} />
+  return <Drawer open onClose={() => !busy && onClose()} title="Record Sale" widthClass="max-w-2xl"><form onSubmit={save} className="space-y-5"><Notice error={error} />
     <fieldset disabled={busy} className="space-y-4">
-      {customer ? <div className="text-sm p-3 border rounded"><strong>{customer.name}</strong><div>{customer.mobile}</div>{!initialCustomer && !initialInquiry && <Button size="sm" onClick={() => {setCustomer(null); setInquiry(''); setInquiries([]);}}>Change customer</Button>}</div> : <div className="space-y-2"><TextField label="Find sale customer" value={query} onChange={setQuery} /><Notice error={lookupError} />{lookupError && <Button onClick={() => setRetry(value => value + 1)}>Retry customer search</Button>}{loading ? <p role="status">Searching customers...</p> : <div className="max-h-40 overflow-auto border rounded">{matches.map(item => <button type="button" key={item.id} className="block w-full p-2 text-left text-sm hover:bg-slate-50" onClick={() => setCustomer(item)}>{item.name} · {item.mobile}</button>)}{!matches.length && !lookupError && <p className="p-3 text-sm">No matching active customers. Register the customer in Customers first.</p>}</div>}</div>}
+      {customer ? <div className="text-sm p-3 border rounded space-y-2"><div><strong>{customer.name}</strong><div>{customer.mobile}</div></div>{!initialCustomer && !initialInquiry && <Button size="sm" onClick={() => {setCustomer(null); setInquiry(''); setInquiries([]);}}>Change customer</Button>}</div> : <div className="space-y-2"><TextField label="Find sale customer" value={query} onChange={setQuery} /><Notice error={lookupError} />{lookupError && <Button onClick={() => setRetry(value => value + 1)}>Retry customer search</Button>}{loading ? <p role="status">Searching customers...</p> : <div className="max-h-40 overflow-auto border rounded">{matches.map(item => <button type="button" key={item.id} className="block w-full p-2 text-left text-sm hover:bg-slate-50" onClick={() => setCustomer(item)}>{item.name} · {item.mobile}</button>)}{!matches.length && !lookupError && <p className="p-3 text-sm">No matching active customers. Register the customer in Customers first.</p>}</div>}</div>}
       {initialInquiry ? <p className="text-sm">Linked inquiry #{initialInquiry.id}: {initialInquiry.requirements}</p> : customer && <div><label className="block text-xs">Related inquiry<select aria-label="Related inquiry" required className={inputBaseClass} value={inquiry} onChange={event => setInquiry(event.target.value)} disabled={inquiryLoading}><option value="">Choose inquiry or direct purchase...</option><option value="direct">Direct purchase — no inquiry</option>{inquiries.map(item => <option key={item.id} value={item.id}>#{item.id} · {item.status} · {item.requirements}</option>)}</select></label>{inquiryLoading && <p role="status" className="text-xs">Loading customer inquiries...</p>}<Notice error={inquiryError} />{inquiryError && <Button size="sm" onClick={() => setRetry(value => value + 1)}>Retry inquiries</Button>}</div>}
-      <div className="grid sm:grid-cols-2 gap-3"><SelectField label="Selling branch" value={draft.branch} options={branches} all={false} onChange={value => set('branch', value)} />
+      <div className="grid sm:grid-cols-2 gap-4"><SelectField label="Selling branch" value={draft.branch} options={branches} all={false} onChange={value => set('branch', value)} />
         <TextField label="Sale date" required type="date" value={draft.date} onChange={value => set('date', value)} />
         <TextField label="External invoice / reference" required value={draft.reference} onChange={value => set('reference', value)} />
         <TextField label="Sale amount NPR" required value={draft.amount} onChange={value => set('amount', value)} />
@@ -72,8 +72,8 @@ export function RecordSale({customer: initialCustomer = null, inquiry: initialIn
       <label className="block text-xs">Sale notes (optional)<textarea aria-label="Sale notes (optional)" rows={2} maxLength={2000} className={textareaBaseClass} value={draft.notes} onChange={event => set('notes', event.target.value)} /></label>
     </fieldset>
     <p className="text-xs text-slate-500">{inquiry && inquiry !== 'direct' ? 'Saving links this purchase to the selected inquiry and marks it Won. Existing follow-ups remain active for review.' : 'A direct purchase does not convert any inquiry.'} This records a sales summary; it does not create an invoice, change stock or send SMS.</p>
-    <div className="flex gap-2"><Button type="submit" variant="primary" disabled={busy || inquiryLoading || !!inquiryError}>{busy ? 'Saving...' : 'Save Sale'}</Button><Button disabled={busy} onClick={onClose}>Cancel</Button></div>
-  </form></Modal>;
+    <div className="flex gap-2 pt-3 border-t border-slate-200"><Button type="submit" variant="primary" disabled={busy || inquiryLoading || !!inquiryError}>{busy ? 'Saving...' : 'Save Sale'}</Button><Button disabled={busy} onClick={onClose}>Cancel</Button></div>
+  </form></Drawer>;
 }
 
 export function SalesHistory({customerId, inquiryId, onCustomer}: {customerId?: number; inquiryId?: number; onCustomer?: (id: number, showInquiry?: boolean) => void}) {
@@ -94,6 +94,6 @@ export function SalesHistory({customerId, inquiryId, onCustomer}: {customerId?: 
       {label: 'Branch / responsibility', cell: row => <>{row.branch.name}<div className="text-xs text-slate-500">{row.employee?.name || 'Unassigned'} · Recorded by {row.recorded_by}</div></>},
       {label: 'Actions', cell: row => <Button size="sm" onClick={() => setViewing(row)}>View Sale</Button>},
     ]} /><ServerPagination data={directory.data} setPage={setPage} setSize={value => {setSize(value); setPage(1);}} />
-    {viewing && <Modal open onClose={() => setViewing(null)} title={`Sale ${viewing.reference}`}><dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">{Object.entries({Customer: viewing.customer.name, Mobile: viewing.customer.mobile, Amount: `NPR ${viewing.amount}`, Date: viewing.date, Branch: viewing.branch.name, Inquiry: viewing.inquiry ? `#${viewing.inquiry.id} · ${viewing.inquiry.requirements}` : 'Direct purchase', Employee: viewing.employee?.name || 'Unassigned', 'Recorded by': viewing.recorded_by, Notes: viewing.notes || '-'}).map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="text-sm whitespace-pre-wrap break-words">{value}</dd></div>)}</dl></Modal>}
+    {viewing && <Drawer open onClose={() => setViewing(null)} title={`Sale ${viewing.reference}`} widthClass="max-w-xl"><dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">{Object.entries({Customer: viewing.customer.name, Mobile: viewing.customer.mobile, Amount: `NPR ${viewing.amount}`, Date: viewing.date, Branch: viewing.branch.name, Inquiry: viewing.inquiry ? `#${viewing.inquiry.id} · ${viewing.inquiry.requirements}` : 'Direct purchase', Employee: viewing.employee?.name || 'Unassigned', 'Recorded by': viewing.recorded_by, Notes: viewing.notes || '-'}).map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="text-sm whitespace-pre-wrap break-words">{value}</dd></div>)}</dl></Drawer>}
   </div>;
 }
