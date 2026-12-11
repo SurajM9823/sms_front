@@ -1,3 +1,4 @@
+import {navigationHref} from '../../navigation';
 import React from 'react';
 import {
   LayoutDashboard,
@@ -67,10 +68,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         const Icon = item.icon;
         const isActive = activeNav === item.id;
         return (
-          <button
+          <a
             key={item.id}
-            type="button"
-            onClick={() => handleSelect(item.id)}
+            href={navigationHref(item.id)}
+            aria-current={isActive ? 'page' : undefined}
+            onClick={event => {
+              if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+              event.preventDefault(); handleSelect(item.id);
+            }}
             title={isCollapsed ? item.label : undefined}
             className={`w-full flex items-center gap-2.5 px-2.5 h-9 rounded-[6px] text-[13px] font-medium transition-colors whitespace-nowrap ${
               isActive
@@ -84,7 +89,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }`}
             />
             {!isCollapsed && <span className="truncate">{item.label}</span>}
-          </button>
+          </a>
         );
       })}
     </nav>

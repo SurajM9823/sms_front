@@ -1,3 +1,4 @@
+import {useRoute, navigatePage, visitUrl} from '../navigation';
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
 import {
   AppDataState,
@@ -42,12 +43,6 @@ import {
 
 const STORAGE_KEY = 'sms_workspace_v1';
 const storageKey = (user: AuthUser) => `${STORAGE_KEY}:${user.organization?.id ?? 'none'}:${user.branch?.id ?? 'none'}:${user.id}`;
-
-interface NavigationIntent {
-  section: NavSection;
-  subTab?: string;
-  selectedCustomerId?: string;
-}
 
 interface BranchAdminCreationInput {
   name: string;
@@ -182,8 +177,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const {user} = useAuth();
   const workspace = useWorkspace();
   const [state, setState] = useState<AppDataState>(() => loadInitialState(user!));
-  const [navIntent, setNavIntent] = useState<NavigationIntent>({ section: 'dashboard' });
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const navIntent = useRoute();
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(() => navIntent.selectedCustomerId || null);
+  useEffect(() => {setSelectedCustomerId(navIntent.selectedCustomerId || null);}, [navIntent.section, navIntent.subTab, navIntent.selectedCustomerId]);
+  useEffect(() => {if (window.location.pathname === '/') visitUrl('/dashboard', true);}, []);
   const [selectedBranchFilter, setSelectedBranchFilter] = useState<string>('all');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -309,7 +306,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const navigate = useCallback(
     (section: NavSection, subTab?: string, customerId: string | null = null) => {
-      setNavIntent({ section, subTab });
+      navigatePage(section, subTab, customerId);
       setSelectedCustomerId(customerId);
     },
     []

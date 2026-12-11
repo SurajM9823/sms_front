@@ -56,7 +56,7 @@ interface CampaignRecipient {
 export const SmsManagementPage: React.FC = () => {
   const {
     state,
-    activeSubTab,
+    activeSubTab, navigate,
     effectiveBranchId,
     currentPermissions,
     getBranchName,
@@ -69,18 +69,8 @@ export const SmsManagementPage: React.FC = () => {
   } = useApp();
 
   const todayKey = toDateKey();
-  const [tab, setTab] = useState<SmsTab>('campaigns');
-
-  useEffect(() => {
-    if (
-      activeSubTab === 'campaigns' ||
-      activeSubTab === 'automation' ||
-      activeSubTab === 'history' ||
-      activeSubTab === 'templates'
-    ) {
-      setTab(activeSubTab);
-    }
-  }, [activeSubTab]);
+  const tab: SmsTab = ['campaigns', 'automation', 'history', 'templates'].includes(activeSubTab || '') ? activeSubTab as SmsTab : 'campaigns';
+  const setTab = (tab: SmsTab) => navigate('sms', tab);
 
   // --- Campaign State ---
   const [audienceType, setAudienceType] = useState<AudienceType>('all_people');

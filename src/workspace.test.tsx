@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import App from './App';
 import type {AuthUser} from './api/auth';
 import type {Workspace, BranchRecord, EmployeeRecord} from './api/workspace';
@@ -26,7 +26,7 @@ function directory<T>(results: T[], url: URL) {
   const size = Number(url.searchParams.get('page_size') || 15), page = Number(url.searchParams.get('page') || 1);
   return {results: results.slice((page - 1) * size, page * size), count: results.length, page, page_size: size, total_pages: Math.max(1, Math.ceil(results.length / size))};
 }
-beforeEach(() => {
+beforeEach(() => { window.history.replaceState(null, '', '/');
   user = {id: 7, username: 'admin', first_name: 'Actual', last_name: 'Admin', email: '', user_type: 'organization_owner', is_employee: false, branch: null, organization: {id: 1, name: 'Our school'}, employee: null, role: null};
   workspace = {permissions: {manage_branches: true, manage_employees: true, view_all_branches: true}, branches: [{id: 1, name: branch.name, status: 'Active'}, {id: 2, name: 'Second campus', status: 'Active'}], roles: [{id: 2, name: 'Employee'}], designations: [{id: 3, name: 'Teacher'}], employees: [{id: 11, name: employee.full_name, branch_id: 1, user_id: 7, status: 'Active'}]};
   rows = [branch]; employees = [employee]; requests = []; onMutate = () => {};
@@ -96,7 +96,7 @@ beforeEach(() => {
 afterEach(() => {cleanup(); vi.unstubAllGlobals();});
 async function navigate(name: string, heading: string) {
   render(<App />); await screen.findByRole('heading', {name: 'Dashboard'});
-  fireEvent.click(screen.getAllByRole('button', {name})[0]);
+  fireEvent.click(screen.getAllByRole('link', {name})[0]);
   await screen.findByRole('heading', {name: heading});
   await waitFor(() => expect(screen.queryByText('Loading records...')).toBeNull());
 }
@@ -688,5 +688,66 @@ describe('live CRM overview', () => {
     fireEvent.change(screen.getByLabelText('Overview from'), {target: {value: ''}});
     await screen.findByText('Choose both overview dates.');
     expect(screen.queryByText('66.7%')).toBeNull();
+  });
+});
+
+
+describe('URL navigation', () => {
+  it('keeps the current page and employee tab when the app is remounted', async () => {
+    const first = render(<App />);
+    await screen.findByRole('heading', {name: 'Dashboard'});
+    fireEvent.click(screen.getByRole('link', {name: 'Employees'}));
+    await screen.findByRole('heading', {name: 'Employees'});
+    expect(window.location.pathname).toBe('/employees');
+    fireEvent.click(screen.getByRole('button', {name: 'Daily reports'}));
+    await waitFor(() => expect(window.location.pathname).toBe('/employees/daily'));
+    first.unmount();
+    render(<App />);
+    await screen.findByRole('heading', {name: 'Employees'});
+    await waitFor(() => expect(requests.some(r => r.url.pathname === '/api/workspace/reports/daily/')).toBe(true));
+    expect(window.location.pathname).toBe('/employees/daily');
+  });
+
+  it('opens a customer detail URL directly and restores its tab after refresh', async () => {
+    window.history.replaceState(null, '', '/customers/41/activities');
+    const first = render(<App />);
+    await screen.findByRole('dialog', {name: 'Sita Home'});
+    expect(await screen.findByRole('button', {name: 'Record Interaction'})).toBeTruthy();
+    expect(window.location.pathname).toBe('/customers/41/activities');
+    first.unmount();
+    render(<App />);
+    await screen.findByRole('dialog', {name: 'Sita Home'});
+    expect(await screen.findByRole('button', {name: 'Record Interaction'})).toBeTruthy();
+  });
+
+  it('uses browser Back and Forward to restore pages', async () => {
+    render(<App />);
+    await screen.findByRole('heading', {name: 'Dashboard'});
+    fireEvent.click(screen.getByRole('link', {name: 'Customers'}));
+    await screen.findByRole('heading', {name: 'Customers'});
+    fireEvent.click(screen.getByRole('link', {name: 'Branches'}));
+    await screen.findByRole('heading', {name: 'Branches'});
+    await act(async () => {window.history.back();});
+    await screen.findByRole('heading', {name: 'Customers'});
+    expect(window.location.pathname).toBe('/customers');
+    await act(async () => {window.history.forward();});
+    await screen.findByRole('heading', {name: 'Branches'});
+    expect(window.location.pathname).toBe('/branches');
+  });
+
+  it('restores an inquiry list deep link and uses a distinct URL for follow-ups', async () => {
+    window.history.replaceState(null, '', '/inquiries');
+    render(<App />);
+    await screen.findByRole('heading', {name: 'Customers'});
+    await screen.findAllByText('Bathroom tiles');
+    fireEvent.click(screen.getByRole('button', {name: /^Follow-ups$/}));
+    expect(window.location.pathname).toBe('/follow-ups');
+  });
+
+  it('shows a missing-page message for an unknown URL', async () => {
+    window.history.replaceState(null, '', '/not-a-workspace-page');
+    render(<App />);
+    await screen.findByRole('heading', {name: 'Page not found'});
+    expect(screen.queryByRole('heading', {name: 'Dashboard'})).toBeNull();
   });
 });

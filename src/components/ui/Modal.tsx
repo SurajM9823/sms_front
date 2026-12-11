@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useId } from 'react';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -20,6 +20,7 @@ export const Modal: React.FC<ModalProps> = ({
   footer,
   maxWidthClass = 'max-w-lg',
 }) => {
+  const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -46,11 +47,12 @@ export const Modal: React.FC<ModalProps> = ({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={titleId}
         className={`relative z-10 w-full ${maxWidthClass} bg-white border border-slate-200 rounded-[8px] shadow-xl flex flex-col max-h-[90vh]`}
       >
         <div className="flex items-start justify-between gap-4 px-5 py-3.5 border-b border-slate-200">
           <div>
-            <h2 className="text-[15px] font-semibold text-[#0F172A]">{title}</h2>
+            <h2 id={titleId} className="text-[15px] font-semibold text-[#0F172A]">{title}</h2>
             {subtitle && <p className="text-[12.5px] text-slate-600 mt-0.5">{subtitle}</p>}
           </div>
           <button

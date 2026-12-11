@@ -41,6 +41,7 @@ const PERMISSION_LABELS: { key: keyof RolePermissions; label: string }[] = [
 export const SettingsPage: React.FC = () => {
   const {
     state,
+    activeSubTab, navigate,
     currentPermissions,
     getHolidayStatus,
     updateRolePermission,
@@ -50,7 +51,7 @@ export const SettingsPage: React.FC = () => {
     resetDemoData,
   } = useApp();
 
-  const [tab, setTab] = useState<SettingsTab>('gateway');
+  const tab: SettingsTab = activeSubTab === 'roles' || activeSubTab === 'general' ? activeSubTab : 'gateway';
   const todayKey = toDateKey();
   const todayHoliday = getHolidayStatus(todayKey);
 
@@ -108,7 +109,7 @@ export const SettingsPage: React.FC = () => {
 
       <Tabs
         activeTab={tab}
-        onChange={(id) => setTab(id as SettingsTab)}
+        onChange={(id) => navigate('settings', id)}
         tabs={[
           { id: 'gateway', label: 'SMS Gateway' },
           { id: 'roles', label: 'Roles & Permissions' },

@@ -14,7 +14,7 @@ const user: AuthUser = {
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}});
 const fetchMock = vi.fn<typeof fetch>();
 
-beforeEach(() => { vi.stubGlobal('fetch', fetchMock); localStorage.clear(); });
+beforeEach(() => { window.history.replaceState(null, '', '/'); vi.stubGlobal('fetch', fetchMock); localStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); fetchMock.mockReset(); });
 
 async function submitLogin() {
@@ -56,7 +56,7 @@ describe('session authentication', () => {
     await submitLogin();
     await screen.findByRole('heading', {name: 'Dashboard'});
     expect(screen.queryByText('Switch Portal Account (Branch & Role Test)')).toBeNull();
-    fireEvent.click(screen.getAllByRole('button', {name: 'My profile'})[0]);
+    fireEvent.click(screen.getAllByRole('link', {name: 'My profile'})[0]);
     await screen.findByRole('heading', {name: 'My profile'});
     expect(screen.getByText('Senior teacher')).toBeTruthy();
     expect(screen.getByText('Custom teacher')).toBeTruthy();
@@ -73,7 +73,7 @@ describe('session authentication', () => {
     render(<App />);
     await screen.findByRole('heading', {name: 'Dashboard'});
     expect(screen.queryByLabelText('Password')).toBeNull();
-    fireEvent.click(screen.getAllByRole('button', {name: 'My profile'})[0]);
+    fireEvent.click(screen.getAllByRole('link', {name: 'My profile'})[0]);
     await screen.findByRole('heading', {name: 'My profile'});
     expect(screen.queryByText('Designation')).toBeNull();
     expect(screen.getByText('organization owner')).toBeTruthy();
@@ -118,4 +118,23 @@ describe('session authentication', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('CSRF verification failed.'));
     expect(screen.getByRole('heading', {name: 'Dashboard'})).toBeTruthy();
   });
+});
+
+it('keeps a requested page through sign-in', async () => {
+  window.history.replaceState(null, '', '/profile');
+  fetchMock.mockImplementation(async input => {
+    const path = String(input);
+    if (path.endsWith('/me/')) return json({error: 'Authentication required.'}, 401);
+    if (path.endsWith('/csrf/')) return json({csrfToken: 'token'});
+    if (path.endsWith('/login/')) return json({user});
+    if (path.includes('bootstrap')) return json({permissions: {manage_branches: false, manage_employees: false, view_all_branches: false}, branches: [], employees: [], roles: [], designations: []});
+    return json({results: [], total_pages: 1});
+  });
+  render(<App />);
+  await screen.findByLabelText('Username');
+  expect(window.location.pathname).toBe('/profile');
+  await submitLogin();
+  await screen.findByRole('heading', {name: 'My profile'});
+  expect(window.location.pathname).toBe('/profile');
+  expect(screen.queryByRole('heading', {name: 'Dashboard'})).toBeNull();
 });

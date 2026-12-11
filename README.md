@@ -61,3 +61,9 @@ Settings opens SMS Gateway by default. Company Profile and User Management have 
 Sparrow configuration is stored per organization in Django. Only the organization owner can save/remove its encrypted API token, check credits, send a real test message and view test history. Branch users have read-only configuration visibility. Blank token input preserves the existing secret; removal disables the gateway. Tokens never appear in API responses or browser storage.
 
 Deploy backend migration 0005 and its new cryptography dependency before this frontend. Configure your approved sender ID and token, save, then check credits. Test messages consume Sparrow credits and are reported as Queued rather than Delivered. No real SMS is sent by automated tests. Bulk SMS and automations remain separate demo features. See the backend SMS_SETTINGS.md for endpoint and key-management details.
+
+## Page URLs and refresh
+
+Navigation uses browser history and restores the current page from its URL after refresh or sign-in. Primary routes are `/dashboard`, `/customers`, `/inquiries`, `/follow-ups`, `/sales`, `/projects`, `/project-reports`, `/employees`, `/branches`, `/reports`, `/sms`, `/profile`, and `/settings`. Project details use `/projects/:id`; customer details use `/customers/:id` with optional profile tabs such as `/customers/:id/activities`. Employee, SMS, report and settings tabs also have paths, for example `/employees/daily`, `/sms/history`, `/reports/sales`, and `/settings/roles`. Browser Back/Forward and opening sidebar links in a new tab are supported. Unknown paths show a missing-page message.
+
+The web server must serve `index.html` for frontend paths while keeping `/api/` proxied to Django. The supplied `sms_back/deploy/nginx.conf` already includes this fallback (`try_files $uri $uri/ /index.html`). Vite development/preview also supports these page URLs. Deploy a rebuilt frontend to enable the routes on the hosted app.

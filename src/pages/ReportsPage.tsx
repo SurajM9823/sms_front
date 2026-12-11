@@ -30,10 +30,11 @@ const REPORT_LIST: { id: ReportKey; label: string }[] = [
 ];
 
 export const ReportsPage: React.FC = () => {
-  const { state, effectiveBranchId, currentPermissions, getBranchName } = useApp();
+  const { state, effectiveBranchId, currentPermissions, getBranchName, activeSubTab, navigate } = useApp();
 
   const todayKey = toDateKey();
-  const [activeReport, setActiveReport] = useState<ReportKey>('visits');
+  const activeReport: ReportKey = REPORT_LIST.some(report => report.id === activeSubTab) ? activeSubTab as ReportKey : 'visits';
+  const setActiveReport = (report: ReportKey) => navigate('reports', report);
   const [fromDate, setFromDate] = useState(todayKey);
   const [toDate, setToDate] = useState(todayKey);
   const [branchFilter, setBranchFilter] = useState(effectiveBranchId);

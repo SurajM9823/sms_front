@@ -17,8 +17,8 @@ export function EmployeesPage() {
   const manage = workspace.data?.permissions.manage_employees === true;
   const owner = workspace.data?.permissions.manage_branches === true;
   const [tab, setTab] = useState('list');
-  const {activeSubTab} = useApp();
-  useEffect(() => {if (activeSubTab && ['list', 'birthdays', 'daily', 'field'].includes(activeSubTab)) {setTab(activeSubTab); setPage(1);}}, [activeSubTab]);
+  const {activeSubTab, navigate} = useApp();
+  useEffect(() => {setTab(activeSubTab && ['list', 'birthdays', 'daily', 'field'].includes(activeSubTab) ? activeSubTab : 'list'); setPage(1);}, [activeSubTab]);
   const [filters, setFilters] = useState({search: '', branch: user?.branch ? String(user.branch.id) : 'all', status: 'all', required: 'all', designation: 'all', department: '', from: '', to: ''});
   const [month, setMonth] = useState(String(new Date().getMonth() + 1));
   const [page, setPage] = useState(1); const [size, setSize] = useState(15);
@@ -61,7 +61,7 @@ export function EmployeesPage() {
   const branches = workspace.data?.branches || [];
   return <div className="space-y-4">
     <PageHeader title="Employees" description="Employee profiles and login accounts are linked to one branch. Only organization owners can work across branches." />
-    <div className="flex flex-wrap gap-2 no-print">{[['list', 'Employee directory'], ['birthdays', 'Birthdays'], ['daily', 'Daily reports'], ['field', 'Field reports']].map(([key, label]) => <Button key={key} size="sm" variant={tab === key ? 'primary' : 'secondary'} onClick={() => {setTab(key); setPage(1);}}>{label}</Button>)}</div>
+    <div className="flex flex-wrap gap-2 no-print">{[['list', 'Employee directory'], ['birthdays', 'Birthdays'], ['daily', 'Daily reports'], ['field', 'Field reports']].map(([key, label]) => <Button key={key} size="sm" variant={tab === key ? 'primary' : 'secondary'} onClick={() => {navigate('employees', key); setPage(1);}}>{label}</Button>)}</div>
     <Notice error={workspace.error} />{workspace.error && <Button onClick={() => void workspace.refresh()}>Retry workspace</Button>}
     {(tab === 'daily' || tab === 'field') ? <EmployeeReports key={tab} kind={tab} /> : <>
       <div className="flex flex-wrap gap-2 justify-between"><ExportActions path="employees" query={{...filters, ...(tab === 'birthdays' ? {month, birthday: 'true'} : {})}} disabled={directory.loading} />{manage && <Button size="sm" onClick={add}>Add employee</Button>}</div>

@@ -1,4 +1,5 @@
 import React from 'react';
+import {useRoute} from './navigation';
 import {AuthProvider, useAuth} from './context/AuthContext';
 import {WorkspaceProvider} from './context/WorkspaceContext';
 import {AuthGate} from './components/AuthGate';
@@ -19,6 +20,8 @@ import { SettingsPage } from './pages/SettingsPage';
 const ActivePageRouter: React.FC = () => {
   const { activeNav } = useApp();
 
+  const route = useRoute();
+  if (!route.found) return <div className="space-y-4 p-6"><h1 className="text-2xl font-semibold">Page not found</h1><p>This address does not match a workspace page.</p><a className="text-blue-800 underline" href="/dashboard">Go to dashboard</a></div>;
   switch (activeNav) {
     case 'profile':
       return <ProfilePage />;

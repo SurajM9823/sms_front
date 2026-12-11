@@ -13,7 +13,7 @@ let creditsFail: boolean;
 let testNetworkFail: boolean;
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}});
 
-beforeEach(() => {
+beforeEach(() => { window.history.replaceState(null, '', '/');
   config = {provider: 'sparrow', provider_name: 'Sparrow SMS', api_endpoint: 'https://api.sparrowsms.com/v2/sms/', sender_id: 'School', enabled: true, has_token: true, can_manage: true, updated_at: null};
   requests = []; attempts = []; testStatus = 'Queued'; creditsFail = false; testNetworkFail = false; localStorage.clear();
   vi.stubGlobal('crypto', {randomUUID: vi.fn(() => 'a0e9d645-9137-4a78-b921-1bc0f829de38')});
@@ -42,7 +42,7 @@ beforeEach(() => {
 afterEach(() => {cleanup(); vi.unstubAllGlobals();});
 async function openSettings() {
   render(<App />); await screen.findByRole('heading', {name: 'Dashboard'});
-  fireEvent.click(screen.getAllByRole('button', {name: 'Settings'})[0]);
+  fireEvent.click(screen.getAllByRole('link', {name: 'Settings'})[0]);
   await screen.findByRole('heading', {name: 'Sparrow SMS configuration'});
 }
 
