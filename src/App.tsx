@@ -18,6 +18,8 @@ import { EmployeesPage } from './pages/EmployeesPage';
 import { BranchesPage } from './pages/BranchesPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { ChatPage } from './pages/ChatPage';
+import { ChatProvider } from './context/ChatContext';
 
 const ActivePageRouter: React.FC = () => {
   const { activeNav } = useApp();
@@ -27,6 +29,8 @@ const ActivePageRouter: React.FC = () => {
   switch (activeNav) {
     case 'profile':
       return <ProfilePage />;
+    case 'chat':
+      return <ChatPage />;
     case 'dashboard':
       return <DashboardPage />;
     case 'sms':
@@ -60,9 +64,11 @@ function AuthenticatedWorkspace() {
   const {user} = useAuth();
   return (
     <WorkspaceProvider key={`${user!.id}:${user!.organization?.id}:${user!.branch?.id}`}><AppProvider>
-      <AppShell>
-        <ActivePageRouter />
-      </AppShell>
+      <ChatProvider>
+        <AppShell>
+          <ActivePageRouter />
+        </AppShell>
+      </ChatProvider>
     </AppProvider></WorkspaceProvider>
   );
 }
