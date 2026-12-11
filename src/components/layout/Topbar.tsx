@@ -2,20 +2,17 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Menu,
   Search,
-  Bell,
   Building2,
   ChevronDown,
-  AlertCircle,
-  Cake,
-  ClipboardList,
   Settings,
-  MessageSquareWarning,
+  MessageCircle,
   Shield,
 } from 'lucide-react';
 import {useAuth} from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
+import {useChat} from '../../context/ChatContext';
+import {NotificationBell} from '../NotificationBell';
 import { NAV_ITEMS } from './Sidebar';
-import { getDaysUntilBirthday, toDateKey } from '../../utils/formatters';
 
 interface TopbarProps {
   onOpenMobileMenu: () => void;
@@ -32,99 +29,36 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu }) => {
     effectiveBranchId,
     setSelectedBranchFilter,
     getBranchName,
-    getHolidayStatus,
   } = useApp();
 
   const {user: authUser, signOut} = useAuth();
+  const {unreadCount} = useChat();
   const [logoutError, setLogoutError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
   const searchRef = useRef<HTMLDivElement>(null);
-  const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onOutsideClick = (e: MouseEvent) => {
       const target = e.target as Node;
       if (searchRef.current && !searchRef.current.contains(target)) setSearchFocused(false);
-      if (notifRef.current && !notifRef.current.contains(target)) setNotifOpen(false);
       if (profileRef.current && !profileRef.current.contains(target)) setProfileOpen(false);
     };
     document.addEventListener('mousedown', onOutsideClick);
     return () => document.removeEventListener('mousedown', onOutsideClick);
   }, []);
 
-  const currentNavLabel = NAV_ITEMS.find((n) => n.id === activeNav)?.label ?? 'Dashboard';
+  const currentNavLabel = activeNav === 'chat' ? 'Chat' : NAV_ITEMS.find((n) => n.id === activeNav)?.label ?? 'Dashboard';
   const activeCustomer = selectedCustomerId
     ? state.customers.find((c) => c.id === selectedCustomerId)
     : undefined;
 
   const branchScoped = (branchId: string) =>
     effectiveBranchId === 'all' || branchId === effectiveBranchId;
-
-  const todayKey = toDateKey();
-  const todayHoliday = getHolidayStatus(todayKey);
-
-  // Live alerts for notification bell (respects branch isolation, compulsory reports, holidays, and open inquiries)
-  const alerts = useMemo(() => {
-    const openInquiries = state.visits.filter(
-      (v) =>
-        v.entryType === 'Inquiry' &&
-        (v.inquiryStatus === 'Open' || !v.inquiryStatus) &&
-        branchScoped(v.branchId)
-    );
-
-    const failedSmsCount = state.smsLogs.filter(
-      (s) => s.status === 'Failed (Demo)' && branchScoped(s.branchId)
-    ).length;
-
-    const todayBirthdays = state.employees.filter(
-      (e) =>
-        e.status === 'Active' &&
-        branchScoped(e.branchId) &&
-        getDaysUntilBirthday(e.dateOfBirth) === 0
-    );
-
-    const submittedTodayIds = new Set(
-      state.dailyReports.filter((r) => r.date === todayKey).map((r) => r.employeeId)
-    );
-
-    const missingDailyReports =
-      state.generalSettings.dailyReportDeadlineEnabled && !todayHoliday.isHoliday
-        ? state.employees.filter(
-            (e) =>
-              e.status === 'Active' &&
-              e.dailyReportRequired &&
-              branchScoped(e.branchId) &&
-              !submittedTodayIds.has(e.id)
-          )
-        : [];
-
-    return {
-      openInquiries,
-      failedSmsCount,
-      todayBirthdays,
-      missingDailyReports,
-      totalCount:
-        (openInquiries.length > 0 ? 1 : 0) +
-        (failedSmsCount > 0 ? 1 : 0) +
-        (todayBirthdays.length > 0 ? 1 : 0) +
-        (missingDailyReports.length > 0 ? 1 : 0),
-    };
-  }, [
-    state.visits,
-    state.smsLogs,
-    state.employees,
-    state.dailyReports,
-    state.generalSettings.dailyReportDeadlineEnabled,
-    todayHoliday.isHoliday,
-    todayKey,
-    effectiveBranchId,
-  ]);
 
   // Global quick search results
   const searchResults = useMemo(() => {
@@ -194,7 +128,7 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu }) => {
         </div>
       </div>
 
-      {/* Right: Search + Branch Selector + Notifications + Profile */}
+      {/* Right: Search + Branch Selector + Chat + Notifications + Profile */}
       <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
         {/* Global Search */}
         <div ref={searchRef} className="relative hidden md:block w-[220px] xl:w-[270px]">
@@ -319,144 +253,26 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu }) => {
           )}
         </div>
 
-        {/* Notifications */}
-        <div ref={notifRef} className="relative">
-          <button
-            type="button"
-            onClick={() => {
-              setNotifOpen((v) => !v);
-              setProfileOpen(false);
-            }}
-            aria-label="Alerts and notifications"
-            className="relative h-8 w-8 flex items-center justify-center rounded-[6px] text-slate-600 hover:text-[#0F172A] hover:bg-slate-100 transition-colors"
-          >
-            <Bell className="w-[17px] h-[17px]" />
-            {alerts.totalCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#B91C1C] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
-                {alerts.totalCount}
-              </span>
-            )}
-          </button>
-
-          {notifOpen && (
-            <div className="absolute right-0 mt-1.5 w-[320px] bg-white border border-slate-200 rounded-[6px] shadow-lg z-40">
-              <div className="px-3.5 py-2.5 border-b border-slate-200 flex items-center justify-between">
-                <span className="text-[13px] font-semibold text-[#0F172A]">Operational Alerts</span>
-                <span className="text-[11.5px] text-slate-500 tabular-nums">
-                  {alerts.totalCount} active
-                </span>
-              </div>
-              <div className="divide-y divide-slate-100">
-                {alerts.totalCount === 0 ? (
-                  <div className="px-3.5 py-5 text-center text-[12.5px] text-slate-500">
-                    All clear. No pending alerts.
-                  </div>
-                ) : (
-                  <>
-                    {alerts.openInquiries.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigate('customers', 'visits');
-                          setNotifOpen(false);
-                        }}
-                        className="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 flex items-start gap-2.5"
-                      >
-                        <MessageSquareWarning className="w-4 h-4 text-[#1E3A8A] shrink-0 mt-0.5" />
-                        <div>
-                          <p className="text-[12.5px] font-medium text-[#0F172A]">
-                            {alerts.openInquiries.length} open customer inquir
-                            {alerts.openInquiries.length > 1 ? 'ies' : 'y'}
-                          </p>
-                          <p className="text-[11.5px] text-slate-500 truncate max-w-[240px]">
-                            {alerts.openInquiries
-                              .slice(0, 2)
-                              .map((i) => i.customerName)
-                              .join(', ')}
-                          </p>
-                        </div>
-                      </button>
-                    )}
-
-                    {alerts.failedSmsCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigate('sms', 'history');
-                          setNotifOpen(false);
-                        }}
-                        className="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 flex items-start gap-2.5"
-                      >
-                        <AlertCircle className="w-4 h-4 text-[#B91C1C] shrink-0 mt-0.5" />
-                        <div>
-                          <p className="text-[12.5px] font-medium text-[#0F172A]">
-                            {alerts.failedSmsCount} failed SMS record
-                            {alerts.failedSmsCount > 1 ? 's' : ''}
-                          </p>
-                          <p className="text-[11.5px] text-slate-500">
-                            Open SMS History to review or retry
-                          </p>
-                        </div>
-                      </button>
-                    )}
-
-                    {alerts.todayBirthdays.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigate('employees', 'birthdays');
-                          setNotifOpen(false);
-                        }}
-                        className="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 flex items-start gap-2.5"
-                      >
-                        <Cake className="w-4 h-4 text-[#1E3A8A] shrink-0 mt-0.5" />
-                        <div>
-                          <p className="text-[12.5px] font-medium text-[#0F172A]">
-                            {alerts.todayBirthdays.length} employee birthday
-                            {alerts.todayBirthdays.length > 1 ? 's' : ''} today
-                          </p>
-                          <p className="text-[11.5px] text-slate-500">
-                            {alerts.todayBirthdays.map((e) => e.fullName).join(', ')}
-                          </p>
-                        </div>
-                      </button>
-                    )}
-
-                    {alerts.missingDailyReports.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigate('employees', 'daily');
-                          setNotifOpen(false);
-                        }}
-                        className="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 flex items-start gap-2.5"
-                      >
-                        <ClipboardList className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
-                        <div>
-                          <p className="text-[12.5px] font-medium text-[#0F172A]">
-                            {alerts.missingDailyReports.length} missing compulsory daily report
-                            {alerts.missingDailyReports.length > 1 ? 's' : ''}
-                          </p>
-                          <p className="text-[11.5px] text-slate-500">
-                            {alerts.missingDailyReports
-                              .slice(0, 3)
-                              .map((e) => e.fullName)
-                              .join(', ')}
-                          </p>
-                        </div>
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-              {todayHoliday.isHoliday && (
-                <div className="px-3.5 py-2 border-t border-slate-100 bg-slate-50 text-[11.5px] text-slate-600">
-                  {todayHoliday.reason} — daily report alerts paused.
-                </div>
-              )}
-            </div>
+        <button
+          type="button"
+          onClick={() => {
+            navigate('chat');
+            setProfileOpen(false);
+          }}
+          aria-label={unreadCount > 0 ? `Chat, ${unreadCount} unread messages` : 'Chat'}
+          aria-current={activeNav === 'chat' ? 'page' : undefined}
+          title={unreadCount > 0 ? `${unreadCount} unread chat messages` : 'Chat'}
+          className={`relative h-8 w-8 flex items-center justify-center rounded-[6px] transition-colors ${activeNav === 'chat' ? 'bg-blue-50 text-[#1E3A8A]' : 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-100'}`}
+        >
+          <MessageCircle className="w-[18px] h-[18px]" />
+          {unreadCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#B91C1C] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </span>
           )}
-        </div>
+        </button>
+
+        <NotificationBell />
 
         {/* User Profile Menu */}
         <div ref={profileRef} className="relative">
@@ -466,8 +282,7 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu }) => {
             type="button"
             onClick={() => {
               setProfileOpen((v) => !v);
-              setNotifOpen(false);
-            }}
+              }}
             className="h-8 pl-1.5 pr-2 rounded-[6px] border border-slate-200 hover:bg-slate-50 flex items-center gap-2 transition-colors"
           >
             <span className="w-6 h-6 rounded-[4px] bg-[#1E3A8A] text-white text-[11px] font-semibold flex items-center justify-center shrink-0">

@@ -52,5 +52,15 @@ export async function signIn(username: string, password: string): Promise<AuthUs
 }
 export async function signOut(): Promise<void> {
   const token = await csrfToken();
-  await request<void>('logout', {method: 'POST', headers: {'X-CSRFToken': token}});
+  let subscription: PushSubscription | null = null;
+  if ('serviceWorker' in navigator) {
+    try {subscription = await (await navigator.serviceWorker.getRegistration('/'))?.pushManager?.getSubscription() || null;} catch { /* Logout still works without browser push. */ }
+  }
+  await request<void>('logout', {method: 'POST', headers: {'X-CSRFToken': token, 'Content-Type':'application/json'},
+    body: JSON.stringify({push_endpoint:subscription?.endpoint || ''})});
+  try {
+    await subscription?.unsubscribe();
+    const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/') : undefined;
+    (await registration?.getNotifications() || []).forEach(notice=>notice.close());
+  } catch { /* Server subscription has already been removed. */ }
 }

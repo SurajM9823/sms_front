@@ -2,10 +2,10 @@ import React, {createContext, useCallback, useContext, useEffect, useMemo, useRe
 import {get} from '../api/workspace';
 import {useAuth} from './AuthContext';
 import {useApp} from './AppContext';
-import {visitUrl} from '../navigation';
 
 export interface ChatEvent {
-  type: 'chat.message' | 'chat.notification' | 'chat.joined' | 'chat.error' | 'chat.read';
+  type: 'chat.message' | 'chat.notification' | 'chat.joined' | 'chat.error' | 'chat.read' | 'notification.created';
+  notification?: {id:number;title:string;body:string;url:string;created_at:string;read_at:string|null;kind:string};
   conversation_id?: number;
   message?: {
     id: number;
@@ -96,25 +96,14 @@ export function ChatProvider({children}: {children: React.ReactNode}) {
           return;
         }
         setLastEvent(incoming);
+        if (incoming.type === 'notification.created') {
+          window.dispatchEvent(new CustomEvent('workspace-notification', {detail: incoming.notification}));
+        }
         if (incoming.type === 'chat.error') {
           setError(incoming.error || 'The chat message could not be sent.');
           pushToast('Chat action failed', 'error', incoming.error);
         }
         if (incoming.type === 'chat.notification' && incoming.message && incoming.message.sender.id !== user.id) {
-          const message = incoming.message;
-          const preview = message.content || message.attachments.map(file => file.name).join(', ') || 'Sent an attachment';
-          pushToast(`${message.sender.name} sent a message`, 'info', preview);
-          if (document.visibilityState === 'hidden' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-            const notice = new Notification(message.sender.name, {
-              body: preview,
-              tag: `chat-${message.conversation_id}`,
-            });
-            notice.onclick = () => {
-              window.focus();
-              visitUrl(`/chat?conversation=${message.conversation_id}`);
-              notice.close();
-            };
-          }
           void refreshUnread();
         }
       };

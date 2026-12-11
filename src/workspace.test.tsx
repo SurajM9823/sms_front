@@ -254,7 +254,7 @@ describe('persistent customers', () => {
   it('shows saved customer details and submits edits to the API', async () => {
     await navigate('Customers', 'Customers');
     fireEvent.click(screen.getByRole('button', {name: 'View'}));
-    expect(screen.getByText('New building')).toBeTruthy();
+    expect(within(screen.getByRole('dialog')).getByText('New building')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', {name: 'Edit Customer'}));
     const modal = screen.getByRole('dialog');
     fireEvent.change(within(modal).getByLabelText('Customer name'), {target: {value: 'Sita Updated'}});
@@ -394,7 +394,7 @@ describe('inquiry registration and history', () => {
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', {name: 'Inquiries'}));
     await within(dialog).findByText(/Registered by Actual Admin/);
-    expect(within(dialog).getByText('Phone inquiry')).toBeTruthy();
+    expect(within(dialog).getByRole('cell', {name: /Phone inquiry/})).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', {name: 'Activity History'}));
     await within(dialog).findByRole('cell', {name: /Phone call/});
     expect(within(dialog).queryByRole('cell', {name: /Showroom visit/})).toBeNull();

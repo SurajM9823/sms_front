@@ -3,7 +3,6 @@ import React from 'react';
 import {
   LayoutDashboard,
   MessageSquareText,
-  MessageCircle,
   Users,
   TrendingUp,
   FolderKanban,
@@ -18,7 +17,6 @@ import {
 } from 'lucide-react';
 import { NavSection } from '../../types';
 import { useApp } from '../../context/AppContext';
-import { useChat } from '../../context/ChatContext';
 
 export const NAV_ITEMS: {
   id: NavSection;
@@ -26,7 +24,6 @@ export const NAV_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'chat', label: 'Chat', icon: MessageCircle },
   { id: 'sms', label: 'SMS Management', icon: MessageSquareText },
   { id: 'customers', label: 'Customers', icon: Users },
   { id: 'sales', label: 'Sales', icon: TrendingUp },
@@ -53,7 +50,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
 }) => {
   const { activeNav, navigate, state } = useApp();
-  const {unreadCount} = useChat();
 
   const handleSelect = (id: NavSection) => {
     navigate(id);
@@ -94,11 +90,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }`}
             />
             {!isCollapsed && <span className="truncate">{item.label}</span>}
-            {item.id === 'chat' && unreadCount > 0 && (
-              <span className={`ml-auto min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold ${isActive ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-800'}`}>
-                {unreadCount > 99 ? '99+' : unreadCount}
-              </span>
-            )}
           </a>
         );
       })}
