@@ -7,7 +7,7 @@ import {Button} from './ui/Button';
 import {StatusBadge} from './ui/StatusBadge';
 import {inputBaseClass,textareaBaseClass} from './ui/FormControls';
 import {ProjectForm,ProjectFields,emptyProject,projectPayload,projectCustomers,Catalog} from './ProjectForm';
-type P={id:number;name:string;customer:{id:number;name:string;mobile:string};branch:{id:number;name:string};project_type_id:number|null;stage_id:number|null;project_type:string|null;stage:string|null;assigned_employee:{id:number;name:string}|null;status:string;site_address:string;expected_quantity:string|null;quantity_unit:string;estimated_value:string|null;currency:string;expected_completion:string|null;notes:string;interested_materials:string[];contacts:{id:number;role:string;name:string;mobile:string;email:string;organization_name:string;address:string;notes:string}[];activities:{id:number;type:string;notes:string;occurred_at:string}[];stage_history:{id:number;from_stage:string;to_stage:string;reason:string;changed_at:string}[]};
+type P={id:number;name:string;customer:{id:number;name:string;mobile:string};inquiry_id:number|null;inquiry:{id:number;status:string}|null;branch:{id:number;name:string};project_type_id:number|null;stage_id:number|null;project_type:string|null;stage:string|null;assigned_employee:{id:number;name:string}|null;status:string;site_address:string;expected_quantity:string|null;quantity_unit:string;estimated_value:string|null;currency:string;expected_completion:string|null;notes:string;interested_materials:string[];contacts:{id:number;role:string;name:string;mobile:string;email:string;organization_name:string;address:string;notes:string}[];activities:{id:number;type:string;notes:string;occurred_at:string}[];stage_history:{id:number;from_stage:string;to_stage:string;reason:string;changed_at:string}[]};
 export function ProjectDetail({id,onClose}:{id:number;onClose:()=>void}){
  const[p,setP]=useState<P|null>(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[editing,setEditing]=useState(false),[f,setF]=useState<ProjectFields>(emptyProject),[catalog,setCatalog]=useState<Catalog>({types:[],stages:[]}),[customers,setCustomers]=useState<{id:number;name:string;mobile:string}[]>([]),[phase,setPhase]=useState(''),[reason,setReason]=useState('');
  const[contact,setContact]=useState({role:'Company',name:'',organization_name:'',mobile:'',email:'',address:'',notes:''}),[activity,setActivity]=useState({activity_type:'Site visit',notes:''});
@@ -23,6 +23,7 @@ export function ProjectDetail({id,onClose}:{id:number;onClose:()=>void}){
      {p&&<StatusBadge status={p.status}/>}
     </div>
     <p className="text-[13px] text-slate-600 mt-0.5">{p?.customer.name} · {p?.customer.mobile}</p>
+    {p?.inquiry&&<p className="text-sm text-slate-600 mt-1">Linked inquiry #{p.inquiry.id} · {p.inquiry.status} <Button size="sm" variant="ghost" onClick={()=>visitUrl(`/customers/${p.customer.id}/inquiries`)}>Open inquiry</Button></p>}
    </div>
    <div className="flex flex-wrap items-center gap-2">
     {p&&p.status!=='Completed'&&(

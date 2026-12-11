@@ -19,6 +19,7 @@ let followUpCancelled = false;
 let inquiryStage = 'New Inquiry';
 let saleRecorded = false;
 let interactionRecorded = false;
+let inquiryProjects: {id:number;name:string;status:string}[] = [];
 let overviewFails = false;
 let overviewHasFinalized = true;
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}});
@@ -36,6 +37,7 @@ beforeEach(() => { window.history.replaceState(null, '', '/');
   inquiryStage = 'New Inquiry';
   saleRecorded = false;
   interactionRecorded = false;
+  inquiryProjects = [];
   overviewFails = false; overviewHasFinalized = true;
   vi.stubGlobal('fetch', vi.fn(async (input: string, options?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost'); const method = options?.method || 'GET';
@@ -65,7 +67,7 @@ beforeEach(() => { window.history.replaceState(null, '', '/');
       {id: 91, kind: 'Rescheduled', old_due_at: '2020-01-01T00:00:00Z', new_due_at: '2030-01-01T00:00:00Z', old_status: 'Pending', new_status: 'Pending', reason: 'Customer requested another time', changed_by: 'Actual Admin', changed_at: '2026-12-09T00:00:00Z'},
     ], url));
     if (url.pathname === '/api/workspace/inquiries/' && method === 'GET') return json(directory([
-      {id: 71, can_record_sale: true, sales_count: saleRecorded ? 1 : 0, sales_total: saleRecorded ? '5000.00' : '0.00', can_schedule: inquiryStage !== 'Lost', can_update_stage: user.user_type === 'organization_owner' && inquiryStage !== 'Won', version: 0, loss_reason: inquiryStage === 'Lost' ? 'Price too high' : '', pending_follow_up_count: 2, customer_id: 41, customer_name: 'Sita Home', customer_mobile: '9800000001', branch: {id: 1, name: branch.name}, source: 'Phone inquiry', requirements: 'Bathroom tiles', interested_in: 'Tiles', status: inquiryStage, registered_by: 'Actual Admin', assigned_employee: {id: 11, name: 'Real Teacher'}, estimated_value: '5000.00', next_follow_up: null, created_at: '2026-12-09T00:00:00Z'},
+      {id: 71, can_record_sale: true, can_convert_project: !inquiryProjects.length && inquiryStage !== 'Lost', projects: inquiryProjects, sales_count: saleRecorded ? 1 : 0, sales_total: saleRecorded ? '5000.00' : '0.00', can_schedule: inquiryStage !== 'Lost', can_update_stage: user.user_type === 'organization_owner' && inquiryStage !== 'Won', version: 0, loss_reason: inquiryStage === 'Lost' ? 'Price too high' : '', pending_follow_up_count: 2, customer_id: 41, customer_name: 'Sita Home', customer_mobile: '9800000001', customer_site_address: 'New building', branch: {id: 1, name: branch.name}, source: 'Phone inquiry', requirements: 'Bathroom tiles', interested_in: 'Tiles', status: inquiryStage, registered_by: 'Actual Admin', assigned_employee: {id: 11, name: 'Real Teacher'}, assigned_employees: [{id:11,name:'Real Teacher'}], estimated_value: '5000.00', next_follow_up: null, created_at: '2026-12-09T00:00:00Z'},
     ], url));
     if (url.pathname === '/api/workspace/inquiries/71/stage-history/' && method === 'GET') return json(directory([
       {id: 101, from_stage: 'New Inquiry', to_stage: 'Contacted', reason: 'Customer requirements discussed', loss_reason: '', changed_by: 'Actual Admin', changed_at: '2026-12-09T00:00:00Z'},
@@ -80,6 +82,15 @@ beforeEach(() => { window.history.replaceState(null, '', '/');
       {id: 41, can_edit: user.user_type === 'organization_owner', name: 'Sita Home', mobile: '9800000001', branch: {id: 1, name: branch.name}, customer_type: 'Homeowner', company: '', email: '', address: 'Kathmandu', delivery_address: 'New building', notes: '', status: 'Active', created_at: '2026-12-08T00:00:00Z', updated_at: '2026-12-08T00:00:00Z'},
     ], url));
     if (url.searchParams.get('format')) return new Response('export', {headers: {'Content-Type': url.searchParams.get('format') === 'print' ? 'text/html' : 'application/octet-stream'}});
+    if (url.pathname === '/api/workspace/inquiries/71/convert-project/' && method === 'POST') {
+      onMutate(url.pathname, body);
+      inquiryProjects = [{id: 201, name: 'Sita Home - Tiles', status: 'Planned'}];
+      return json({created: true, project: {id: 201, name: 'Sita Home - Tiles'}}, 201);
+    }
+    if (url.pathname === '/api/workspace/work/' && method === 'POST') {
+      onMutate(url.pathname, body);
+      return json({id: 301, ...body}, 201);
+    }
     if (method !== 'GET') {onMutate(url.pathname, body); return json({id: 11, ...body});}
     if (url.pathname === '/api/workspace/branches/') {
       let filtered = rows.filter(row => row.name.toLowerCase().includes((url.searchParams.get('search') || '').toLowerCase()));
@@ -367,6 +378,32 @@ describe('inquiry registration and history', () => {
 });
 
 describe('persistent follow-up workflow', () => {
+  it('converts an inquiry into a linked project and exposes the project link', async () => {
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Inquiries'}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Convert to project'}));
+    await screen.findByText('Project created from inquiry #71.');
+    expect(requests.some(request => request.url.pathname === '/api/workspace/inquiries/71/convert-project/' && request.method === 'POST')).toBe(true);
+    expect(await screen.findByRole('button', {name: 'Open project #201'})).toBeTruthy();
+  });
+  it('plans a site visit in the inquiry page with customer and inquiry prefilled', async () => {
+    await navigate('Customers', 'Customers');
+    fireEvent.click(screen.getByRole('button', {name: 'Inquiries'}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Plan site visit / work'}));
+    const dialog = screen.getByRole('dialog');
+    expect((within(dialog).getByLabelText('Customer') as HTMLInputElement).value).toContain('Sita Home');
+    expect((within(dialog).getByLabelText('Title') as HTMLInputElement).value).toBe('Site visit for inquiry #71');
+    expect((within(dialog).getByLabelText('Site location') as HTMLInputElement).value).toBe('New building');
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Schedule site visit'}));
+    await screen.findByText('Site visit #301 scheduled and linked to inquiry #71.');
+    expect(window.location.pathname).toBe('/inquiries');
+    const request = requests.find(item => item.url.pathname === '/api/workspace/work/' && item.method === 'POST');
+    expect(request?.body.customer).toBe(41);
+    expect(request?.body.inquiry).toBe(71);
+    expect(request?.body.branch).toBe(1);
+    expect(request?.body.assigned_employee).toBe(11);
+    expect(request?.body.instructions).toBe('Bathroom tiles');
+  });
   it('schedules an inquiry action with date, priority and employee', async () => {
     await navigate('Customers', 'Customers');
     fireEvent.click(screen.getByRole('button', {name: 'Inquiries'}));

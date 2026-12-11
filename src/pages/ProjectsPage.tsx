@@ -11,10 +11,10 @@ import {ProjectForm,emptyProject,projectPayload,projectCustomers,Catalog} from '
 import {ProjectFilters,emptyFilters} from '../components/ProjectFilters';
 import {useWorkspace} from '../context/WorkspaceContext';
 
-export type ProjectRow={id:number;name:string;customer:{name:string;mobile:string};project_type:string|null;stage:string|null;status:string;estimated_value:string|null;currency:string;site_address:string;expected_completion:string|null;branch?:{id:number;name:string};assigned_employee?:{id:number;name:string}|null;expected_quantity?:string|null;quantity_unit?:string;notes?:string};
+export type ProjectRow={id:number;name:string;customer:{id:number;name:string;mobile:string};inquiry_id:number|null;project_type:string|null;stage:string|null;status:string;estimated_value:string|null;currency:string;site_address:string;expected_completion:string|null;branch?:{id:number;name:string};assigned_employee?:{id:number;name:string}|null;expected_quantity?:string|null;quantity_unit?:string;notes?:string};
 
 export function ProjectTable({rows,onSelect}:{rows:ProjectRow[];onSelect?:(id:number)=>void}){
- const headers=['ID','Project','Customer','Type','Phase','Status','Estimate','Completion','Branch','Assigned employee','Site address','Quantity / unit','Notes',...(onSelect?['Action']:[])];
+ const headers=['ID','Project','Customer','Linked inquiry','Type','Phase','Status','Estimate','Completion','Branch','Assigned employee','Site address','Quantity / unit','Notes',...(onSelect?['Action']:[])];
  return (
   <div className="bg-white border border-slate-200 rounded-[4px] overflow-x-auto">
    <table className="min-w-full text-[12.5px] border-collapse">
@@ -41,6 +41,7 @@ export function ProjectTable({rows,onSelect}:{rows:ProjectRow[];onSelect?:(id:nu
         <div className="text-[#0F172A]">{r.customer.name}</div>
         <div className="text-[11.5px] text-slate-500 tabular-nums">{r.customer.mobile}</div>
        </td>
+       <td className="px-3 py-2.5 whitespace-nowrap">{r.inquiry_id?<button type="button" className="text-[#0e6b6e] hover:underline" onClick={e=>{e.stopPropagation();visitUrl(`/customers/${r.customer.id}/inquiries`)}}>Inquiry #{r.inquiry_id}</button>:'-'}</td>
        <td className="px-3 py-2.5 text-slate-700 whitespace-nowrap">{r.project_type||'-'}</td>
        <td className="px-3 py-2.5 text-slate-700 whitespace-nowrap">{r.stage||'-'}</td>
        <td className="px-3 py-2.5 font-medium uppercase text-[11.5px] tracking-wide text-slate-700 whitespace-nowrap">{r.status}</td>
