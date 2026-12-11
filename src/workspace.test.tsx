@@ -74,6 +74,7 @@ beforeEach(() => { window.history.replaceState(null, '', '/');
       {id: 72, inquiry_id: 71, activity_type: 'Phone call', notes: 'Bathroom tiles', branch: {id: 1, name: branch.name}, recorded_by: 'Actual Admin', occurred_at: '2026-12-09T00:00:00Z'},
       ...(interactionRecorded ? [{id: 121, inquiry_id: null, activity_type: 'Meeting', notes: 'Discussed delivery timing', branch: {id: 1, name: branch.name}, recorded_by: 'Actual Admin', occurred_at: '2026-12-09T00:00:00Z', created_at: '2026-12-09T00:00:00Z', is_initial: false}] : []),
     ], url));
+    if (url.pathname === '/api/workspace/product-categories/' && method === 'GET') return json({results: [{id: 1, name: 'Tiles'}, {id: 2, name: 'Marble'}]});
     if (url.pathname === '/api/workspace/customer-types/' && method === 'GET') return json({results: ['Homeowner', 'Contractor', 'Architect', 'Interior Designer', 'Builder / Developer', 'Dealer / Retailer', 'Business']});
     if (url.pathname === '/api/workspace/customers/' && method === 'GET') return json(directory([
       {id: 41, can_edit: user.user_type === 'organization_owner', name: 'Sita Home', mobile: '9800000001', branch: {id: 1, name: branch.name}, customer_type: 'Homeowner', company: '', email: '', address: 'Kathmandu', delivery_address: 'New building', notes: '', status: 'Active', created_at: '2026-12-08T00:00:00Z', updated_at: '2026-12-08T00:00:00Z'},
@@ -307,14 +308,15 @@ describe('inquiry registration and history', () => {
     const dialog = screen.getByRole('dialog');
     fireEvent.click(await within(dialog).findByRole('button', {name: /Sita Home.*9800000001/}));
     fireEvent.change(within(dialog).getByLabelText('Inquiry branch'), {target: {value: '1'}});
-    fireEvent.change(within(dialog).getByLabelText('Assigned employee'), {target: {value: '11'}});
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Assigned employees'}));
+    fireEvent.click(within(dialog).getByRole('checkbox', {name: 'Real Teacher'}));
     fireEvent.change(within(dialog).getByLabelText('How did this interaction happen?'), {target: {value: 'Phone inquiry'}});
     fireEvent.change(within(dialog).getByLabelText('Customer requirements'), {target: {value: 'Bathroom tiles'}});
     fireEvent.click(within(dialog).getByRole('button', {name: 'Save Inquiry'}));
     await screen.findByText('Inquiry and initial interaction saved successfully.');
     const request = requests.find(request => request.url.pathname === '/api/workspace/inquiries/' && request.method === 'POST');
     expect(request?.body.customer_id).toBe(41);
-    expect(request?.body.assigned_employee).toBe('11');
+    expect(request?.body.assigned_employees).toEqual([11]);
     expect(request?.body.source).toBe('Phone inquiry');
     expect(request?.body.request_id).toBeTruthy();
     expect(request?.body.new_customer).toBeUndefined();

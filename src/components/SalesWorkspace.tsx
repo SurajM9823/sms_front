@@ -1,3 +1,5 @@
+import {MultiSelect} from './ui/MultiSelect';
+import {ProductCategorySelect} from './ProductCategorySelect';
 import React, {useEffect, useRef, useState} from 'react';
 import {Directory, get, mutate, Option} from '../api/workspace';
 import {useWorkspace} from '../context/WorkspaceContext';
@@ -9,7 +11,7 @@ import {Notice, message, TextField, SelectField, useDirectory, LiveTable, Server
 
 export interface SalesCustomer {id: number; name: string; mobile: string}
 export interface SalesInquiry {id: number; customer_id: number; customer_name: string; customer_mobile: string; status: string; requirements: string}
-interface SaleRow {id: number; customer: SalesCustomer; inquiry: {id: number; status: string; requirements: string} | null; branch: Option; employee: Option | null; date: string; reference: string; amount: string; notes: string; recorded_by: string; created_at: string}
+interface SaleRow {id: number; customer: SalesCustomer; inquiry: {id: number; status: string; requirements: string} | null; branch: Option; employee: Option | null; employees?: Option[]; categories?: Option[]; date: string; reference: string; amount: string; notes: string; recorded_by: string; created_at: string}
 function today() {const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;}
 
 export function RecordSale({customer: initialCustomer = null, inquiry: initialInquiry = null, onClose, onSaved}: {
@@ -21,7 +23,8 @@ export function RecordSale({customer: initialCustomer = null, inquiry: initialIn
   const [inquiry, setInquiry] = useState(initialInquiry ? String(initialInquiry.id) : '');
   const [query, setQuery] = useState(''); const [matches, setMatches] = useState<SalesCustomer[]>([]);
   const [inquiries, setInquiries] = useState<SalesInquiry[]>(initialInquiry ? [initialInquiry] : []);
-  const [draft, setDraft] = useState({branch: branches.length === 1 ? String(branches[0].id) : effectiveBranchId !== 'all' ? effectiveBranchId : '', employee: '', date: today(), reference: '', amount: '', notes: ''});
+  const [draft, setDraft] = useState({branch: branches.length === 1 ? String(branches[0].id) : effectiveBranchId !== 'all' ? effectiveBranchId : '', employees: [] as number[], categories: [] as number[], date: today(), reference: '', amount: '', notes: ''});
+  const [categoryBusy,setCategoryBusy]=useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const [lookupError, setLookupError] = useState(''); const [loading, setLoading] = useState(false); const [retry, setRetry] = useState(0);
   const [inquiryLoading, setInquiryLoading] = useState(false); const [inquiryError, setInquiryError] = useState('');
@@ -47,9 +50,9 @@ export function RecordSale({customer: initialCustomer = null, inquiry: initialIn
     void load(); return () => controller.abort();
   }, [customer, initialInquiry, retry]);
   const employees = (workspace.data?.employees || []).filter(employee => String(employee.branch_id) === draft.branch && employee.status === 'Active');
-  function set(key: keyof typeof draft, value: string) {setDraft(previous => ({...previous, [key]: value, ...(key === 'branch' ? {employee: ''} : {})}));}
+  function set(key: keyof typeof draft, value: string) {setDraft(previous => ({...previous, [key]: value, ...(key === 'branch' ? {employees: []} : {})}));}
   async function save(event: React.FormEvent) {
-    event.preventDefault(); if (busy) return; setError('');
+    event.preventDefault(); if (busy || categoryBusy) return; setError('');
     if (!customer) {setError('Select a customer before recording the sale.'); return;}
     if (!inquiry) {setError('Choose the related inquiry or select Direct purchase.'); return;}
     if (inquiryError) {setError('Load the customer inquiries before saving. Use Retry inquiries.'); return;}
@@ -59,20 +62,21 @@ export function RecordSale({customer: initialCustomer = null, inquiry: initialIn
     try {await mutate('sales', {...payload, request_id: request.current.id}); window.dispatchEvent(new Event('sales-updated')); onSaved(inquiry !== 'direct');}
     catch (error) {setError(message(error));} finally {setBusy(false);}
   }
-  return <Drawer open onClose={() => !busy && onClose()} title="Record Sale" widthClass="max-w-2xl"><form onSubmit={save} className="space-y-5"><Notice error={error} />
-    <fieldset disabled={busy} className="space-y-4">
+  return <Drawer open onClose={() => !busy && !categoryBusy && onClose()} title="Record Sale" widthClass="max-w-2xl"><form onSubmit={save} className="space-y-5"><Notice error={error} />
+    <fieldset disabled={busy || categoryBusy} className="space-y-4">
       {customer ? <div className="text-sm p-3 border rounded space-y-2"><div><strong>{customer.name}</strong><div>{customer.mobile}</div></div>{!initialCustomer && !initialInquiry && <Button size="sm" onClick={() => {setCustomer(null); setInquiry(''); setInquiries([]);}}>Change customer</Button>}</div> : <div className="space-y-2"><TextField label="Find sale customer" value={query} onChange={setQuery} /><Notice error={lookupError} />{lookupError && <Button onClick={() => setRetry(value => value + 1)}>Retry customer search</Button>}{loading ? <p role="status">Searching customers...</p> : <div className="max-h-40 overflow-auto border rounded">{matches.map(item => <button type="button" key={item.id} className="block w-full p-2 text-left text-sm hover:bg-slate-50" onClick={() => setCustomer(item)}>{item.name} · {item.mobile}</button>)}{!matches.length && !lookupError && <p className="p-3 text-sm">No matching active customers. Register the customer in Customers first.</p>}</div>}</div>}
       {initialInquiry ? <p className="text-sm">Linked inquiry #{initialInquiry.id}: {initialInquiry.requirements}</p> : customer && <div><label className="block text-xs">Related inquiry<select aria-label="Related inquiry" required className={inputBaseClass} value={inquiry} onChange={event => setInquiry(event.target.value)} disabled={inquiryLoading}><option value="">Choose inquiry or direct purchase...</option><option value="direct">Direct purchase — no inquiry</option>{inquiries.map(item => <option key={item.id} value={item.id}>#{item.id} · {item.status} · {item.requirements}</option>)}</select></label>{inquiryLoading && <p role="status" className="text-xs">Loading customer inquiries...</p>}<Notice error={inquiryError} />{inquiryError && <Button size="sm" onClick={() => setRetry(value => value + 1)}>Retry inquiries</Button>}</div>}
       <div className="grid sm:grid-cols-2 gap-4"><SelectField label="Selling branch" value={draft.branch} options={branches} all={false} onChange={value => set('branch', value)} />
         <TextField label="Sale date" required type="date" value={draft.date} onChange={value => set('date', value)} />
         <TextField label="External invoice / reference" required value={draft.reference} onChange={value => set('reference', value)} />
         <TextField label="Sale amount NPR" required value={draft.amount} onChange={value => set('amount', value)} />
-        <label className="block text-xs">Responsible employee<select aria-label="Responsible employee" className={inputBaseClass} value={draft.employee} onChange={event => set('employee', event.target.value)}><option value="">Unassigned</option>{employees.map(employee => <option key={employee.id} value={employee.id}>{employee.name}</option>)}</select></label>
+        <MultiSelect label="Responsible employees" value={draft.employees} options={employees} onChange={employees=>setDraft(previous=>({...previous,employees}))}/>
+        <ProductCategorySelect value={draft.categories} onChange={categories=>setDraft(previous=>({...previous,categories}))} onBusyChange={setCategoryBusy}/>
       </div>
       <label className="block text-xs">Sale notes (optional)<textarea aria-label="Sale notes (optional)" rows={2} maxLength={2000} className={textareaBaseClass} value={draft.notes} onChange={event => set('notes', event.target.value)} /></label>
     </fieldset>
-    <p className="text-xs text-slate-500">{inquiry && inquiry !== 'direct' ? 'Saving links this purchase to the selected inquiry and marks it Won. Existing follow-ups remain active for review.' : 'A direct purchase does not convert any inquiry.'} This records a sales summary; it does not create an invoice, change stock or send SMS.</p>
-    <div className="flex gap-2 pt-3 border-t border-slate-200"><Button type="submit" variant="primary" disabled={busy || inquiryLoading || !!inquiryError}>{busy ? 'Saving...' : 'Save Sale'}</Button><Button disabled={busy} onClick={onClose}>Cancel</Button></div>
+    <p className="text-xs text-slate-500">{inquiry && inquiry !== 'direct' ? 'Saving links this purchase to the selected inquiry and marks it Won. Existing follow-ups remain active for review.' : 'A direct purchase does not convert any inquiry.'} This records a sales summary; it does not create an invoice or change stock. SMS follows the configured event rules.</p>
+    <div className="flex gap-2 pt-3 border-t border-slate-200"><Button type="submit" variant="primary" disabled={busy || categoryBusy || inquiryLoading || !!inquiryError}>{busy ? 'Saving...' : 'Save Sale'}</Button><Button disabled={busy || categoryBusy} onClick={onClose}>Cancel</Button></div>
   </form></Drawer>;
 }
 
@@ -91,9 +95,10 @@ export function SalesHistory({customerId, inquiryId, onCustomer}: {customerId?: 
       {label: 'Customer', cell: row => <>{onCustomer ? <button type="button" className="text-blue-900 hover:underline" onClick={() => onCustomer(row.customer.id)}>{row.customer.name}</button> : row.customer.name}<div className="text-xs text-slate-500">{row.customer.mobile}</div></>},
       {label: 'Amount', cell: row => `NPR ${row.amount}`},
       {label: 'Inquiry', cell: row => row.inquiry ? onCustomer ? <button type="button" className="text-blue-900 hover:underline" onClick={() => onCustomer(row.customer.id, true)}>#{row.inquiry.id} · {row.inquiry.status}</button> : `#${row.inquiry.id} · ${row.inquiry.status}` : 'Direct purchase'},
-      {label: 'Branch / responsibility', cell: row => <>{row.branch.name}<div className="text-xs text-slate-500">{row.employee?.name || 'Unassigned'} · Recorded by {row.recorded_by}</div></>},
+      {label: 'Branch / responsibility', cell: row => <>{row.branch.name}<div className="text-xs text-slate-500">{row.employees?.length ? row.employees.map(e=>e.name).join(', ') : row.employee?.name || 'Unassigned'} · Recorded by {row.recorded_by}</div></>},
+      {label: 'Products / categories', cell: row => row.categories?.map(c=>c.name).join(', ') || '-'},
       {label: 'Actions', cell: row => <Button size="sm" onClick={() => setViewing(row)}>View Sale</Button>},
     ]} /><ServerPagination data={directory.data} setPage={setPage} setSize={value => {setSize(value); setPage(1);}} />
-    {viewing && <Drawer open onClose={() => setViewing(null)} title={`Sale ${viewing.reference}`} widthClass="max-w-xl"><dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">{Object.entries({Customer: viewing.customer.name, Mobile: viewing.customer.mobile, Amount: `NPR ${viewing.amount}`, Date: viewing.date, Branch: viewing.branch.name, Inquiry: viewing.inquiry ? `#${viewing.inquiry.id} · ${viewing.inquiry.requirements}` : 'Direct purchase', Employee: viewing.employee?.name || 'Unassigned', 'Recorded by': viewing.recorded_by, Notes: viewing.notes || '-'}).map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="text-sm whitespace-pre-wrap break-words">{value}</dd></div>)}</dl></Drawer>}
+    {viewing && <Drawer open onClose={() => setViewing(null)} title={`Sale ${viewing.reference}`} widthClass="max-w-xl"><dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">{Object.entries({Customer: viewing.customer.name, Mobile: viewing.customer.mobile, Amount: `NPR ${viewing.amount}`, Date: viewing.date, Branch: viewing.branch.name, Inquiry: viewing.inquiry ? `#${viewing.inquiry.id} · ${viewing.inquiry.requirements}` : 'Direct purchase', Employees: viewing.employees?.length ? viewing.employees.map(e=>e.name).join(', ') : viewing.employee?.name || 'Unassigned', 'Products / categories': viewing.categories?.map(c=>c.name).join(', ') || '-', 'Recorded by': viewing.recorded_by, Notes: viewing.notes || '-'}).map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="text-sm whitespace-pre-wrap break-words">{value}</dd></div>)}</dl></Drawer>}
   </div>;
 }

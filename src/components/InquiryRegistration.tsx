@@ -1,3 +1,5 @@
+import {MultiSelect} from './ui/MultiSelect';
+import {ProductCategorySelect} from './ProductCategorySelect';
 import React, {useEffect, useRef, useState} from 'react';
 import {get, mutate, Directory, Option} from '../api/workspace';
 import {useWorkspace} from '../context/WorkspaceContext';
@@ -10,7 +12,7 @@ import {Notice, message, TextField, SelectField} from './WorkspaceUI';
 export interface InquiryCustomer {id: number; name: string; mobile: string; status: string; branch: Option}
 const sources = ['Showroom visit', 'Phone inquiry', 'Website / Social media', 'Employee reference', 'Employee site visit', 'Other'];
 function localNow() {const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);}
-const initial = () => ({branch: '', source: '', assigned_employee: '', interested_in: '', requirements: '', estimated_value: '', next_follow_up: '', occurred_at: localNow()});
+const initial = () => ({branch: '', source: '', assigned_employees: [] as number[], categories: [] as number[], requirements: '', estimated_value: '', next_follow_up: '', occurred_at: localNow()});
 
 export function InquiryRegistration({open, customer, defaultBranch, types, createType, onClose, onSaved}: {
   open: boolean; customer: InquiryCustomer | null; defaultBranch: string; types: string[];
@@ -18,6 +20,7 @@ export function InquiryRegistration({open, customer, defaultBranch, types, creat
 }) {
   const workspace = useWorkspace();
   const [draft, setDraft] = useState(initial);
+  const [categoryBusy,setCategoryBusy]=useState(false);
   const [newCustomer, setNewCustomer] = useState({name: '', mobile: '', customer_type: 'Homeowner', address: '', email: ''});
   const [mode, setMode] = useState<'existing' | 'new'>('existing');
   const [selected, setSelected] = useState<InquiryCustomer | null>(null);
@@ -41,9 +44,9 @@ export function InquiryRegistration({open, customer, defaultBranch, types, creat
   }, [open, mode, selected, query, retry]);
   const branches = (workspace.data?.branches || []).filter(branch => branch.status !== 'Inactive');
   const employees = (workspace.data?.employees || []).filter(employee => employee.status === 'Active' && String(employee.branch_id) === draft.branch);
-  const set = (key: keyof typeof draft, value: string) => setDraft(previous => ({...previous, [key]: value, ...(key === 'branch' ? {assigned_employee: ''} : {})}));
+  const set = (key: keyof typeof draft, value: string) => setDraft(previous => ({...previous, [key]: value, ...(key === 'branch' ? {assigned_employees: []} : {})}));
   async function save(event: React.FormEvent) {
-    event.preventDefault(); if (busy) return; setError('');
+    event.preventDefault(); if (busy || categoryBusy) return; setError('');
     if (mode === 'existing' && !selected) {setError('Select an existing customer before saving.'); return;}
     if (mode === 'new' && !newCustomer.customer_type) {setError('Select or add a customer type.'); return;}
     const payload = {...draft, occurred_at: draft.occurred_at ? new Date(draft.occurred_at).toISOString() : '',
@@ -55,10 +58,10 @@ export function InquiryRegistration({open, customer, defaultBranch, types, creat
     try {await mutate('inquiries', {...payload, request_id: requestId.current}); onSaved();}
     catch (error) {setError(message(error));} finally {setBusy(false);}
   }
-  return <Drawer open={open} onClose={() => !busy && onClose()} title="Record Customer Inquiry" widthClass="max-w-2xl">
+  return <Drawer open={open} onClose={() => !busy && !categoryBusy && onClose()} title="Record Customer Inquiry" widthClass="max-w-2xl">
     <form onSubmit={save} className="space-y-5">
       <Notice error={error} />
-      <fieldset disabled={busy} className="space-y-4">
+      <fieldset disabled={busy || categoryBusy} className="space-y-4">
         <div className="flex gap-5 text-sm"><label className="inline-flex items-center gap-2"><input type="radio" name="customer-mode" checked={mode === 'existing'} onChange={() => setMode('existing')} /> Existing customer</label><label className="inline-flex items-center gap-2"><input type="radio" name="customer-mode" checked={mode === 'new'} onChange={() => setMode('new')} /> New customer</label></div>
         {mode === 'existing' ? selected ? <div className="rounded border p-3 text-sm space-y-2"><div><strong>{selected.name}</strong><div>{selected.mobile} · {selected.branch.name}</div></div><Button size="sm" onClick={() => setSelected(null)}>Change customer</Button></div> : <div className="space-y-2">
           <TextField label="Find customer by name or mobile" value={query} onChange={setQuery} />
@@ -74,16 +77,16 @@ export function InquiryRegistration({open, customer, defaultBranch, types, creat
         <div className="grid sm:grid-cols-2 gap-4">
           <SelectField label="Inquiry branch" value={draft.branch} options={branches} all={false} onChange={value => set('branch', value)} />
           <label className="block text-xs">How did this interaction happen?<select aria-label="How did this interaction happen?" required className={inputBaseClass} value={draft.source} onChange={event => set('source', event.target.value)}><option value="">Choose...</option>{sources.map(source => <option key={source}>{source}</option>)}</select></label>
-          <label className="block text-xs">Assigned employee<select aria-label="Assigned employee" className={inputBaseClass} value={draft.assigned_employee} onChange={event => set('assigned_employee', event.target.value)}><option value="">Unassigned</option>{employees.map(employee => <option key={employee.id} value={employee.id}>{employee.name}</option>)}</select></label>
+          <MultiSelect label="Assigned employees" value={draft.assigned_employees} options={employees} onChange={assigned_employees=>setDraft(previous=>({...previous,assigned_employees}))}/>
           <TextField label="Interaction date and time" required type="datetime-local" value={draft.occurred_at} onChange={value => set('occurred_at', value)} />
-          <TextField label="Products / categories of interest (optional)" value={draft.interested_in} onChange={value => set('interested_in', value)} />
+          <ProductCategorySelect value={draft.categories} onChange={categories=>setDraft(previous=>({...previous,categories}))} onBusyChange={setCategoryBusy}/>
           <TextField label="Estimated opportunity value NPR (optional)" value={draft.estimated_value} onChange={value => set('estimated_value', value)} />
           <TextField label="Next follow-up date (optional)" type="date" value={draft.next_follow_up} onChange={value => set('next_follow_up', value)} />
         </div>
         <label className="block text-xs">Customer requirements<textarea aria-label="Customer requirements" required maxLength={4000} className={textareaBaseClass} rows={3} value={draft.requirements} onChange={event => set('requirements', event.target.value)} /></label>
       </fieldset>
-      <p className="text-xs text-slate-500">No SMS is sent. Follow-up dates are saved for reference; automatic reminders are not enabled.</p>
-      <div className="flex gap-2 pt-3 border-t border-slate-200"><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving...' : 'Save Inquiry'}</Button><Button disabled={busy} onClick={onClose}>Cancel</Button></div>
+      <p className="text-xs text-slate-500">SMS follows the configured event rules. This reference follow-up date does not create a scheduled follow-up; use Schedule follow-up for reminders.</p>
+      <div className="flex gap-2 pt-3 border-t border-slate-200"><Button type="submit" variant="primary" disabled={busy || categoryBusy}>{busy ? 'Saving...' : 'Save Inquiry'}</Button><Button disabled={busy || categoryBusy} onClick={onClose}>Cancel</Button></div>
     </form>
   </Drawer>;
 }

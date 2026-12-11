@@ -73,3 +73,7 @@ The web server must serve `index.html` for frontend paths while keeping `/api/` 
 `/work` and `/work/:id` provide linked visits/tasks/project issues, submission/review/correction/reassignment history and protected photo/PDF uploads. `/site-visits` reports actual visits from CRM activities and work submissions, with filtered exports. Customers, inquiries and projects link into work creation.
 
 SMS Management now uses saved backend rules/templates, owner-only manual/scheduled messages, persistent history and quiet-hour settings. Tabs include `/sms/automation`, `/sms/templates`, `/sms/history`, `/sms/schedule` and `/sms/gateway`; `/reports/sms` uses the persistent message history. Configure and enable desired rules after deploying migrations through 0018. The Linux server needs the supplied SMS worker timer for sending while browsers are closed. See [Change 10](../sms_back/docs/requirements/DEPLOYMENT_CHECK_10.md) for installation, access rules, timing definitions and limitations.
+
+## Inquiry and sale selections
+
+Inquiry registration and Record Sale use searchable multi-select employees and products/categories. Inline custom categories persist in one organization catalog shared by both forms. Lists/details show the complete selections. Changing branch clears employee selections; failed saves retain selections and retry references. Deploy backend migrations through 0020 first. See [Change 11](../sms_back/docs/requirements/DEPLOYMENT_CHECK_11.md).

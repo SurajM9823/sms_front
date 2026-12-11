@@ -1,19 +1,215 @@
 import {useRoute, visitUrl} from '../navigation';
 import React,{useEffect,useState} from 'react';
+import {Eye} from 'lucide-react';
 import {PageHeader} from '../components/ui/PageHeader';
 import {Button} from '../components/ui/Button';
+import {Drawer} from '../components/ui/Drawer';
 import {get,mutate,Directory} from '../api/workspace';
 import {ProjectDetail} from '../components/ProjectDetail';
 import {ProjectImportExport} from '../components/ProjectImportExport';
 import {ProjectForm,emptyProject,projectPayload,projectCustomers,Catalog} from '../components/ProjectForm';
 import {ProjectFilters,emptyFilters} from '../components/ProjectFilters';
 import {useWorkspace} from '../context/WorkspaceContext';
+
 export type ProjectRow={id:number;name:string;customer:{name:string;mobile:string};project_type:string|null;stage:string|null;status:string;estimated_value:string|null;currency:string;site_address:string;expected_completion:string|null};
-export function ProjectTable({rows,onSelect}:{rows:ProjectRow[];onSelect?:(id:number)=>void}){return <div className="bg-white border rounded-lg overflow-x-auto"><table className="min-w-full text-sm"><thead><tr>{['Project','Customer','Type','Phase','Status','Estimate','Completion'].map(x=><th className="text-left px-4 py-3" key={x}>{x}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id} onClick={()=>onSelect?.(r.id)} className="border-t hover:bg-slate-50 cursor-pointer"><td className="px-4 py-3 font-medium">{onSelect?<button className="text-blue-800 underline" onClick={e=>{e.stopPropagation();onSelect(r.id)}}>{r.name}</button>:r.name}<div className="text-xs text-slate-500">{r.site_address||'-'}</div></td><td className="px-4 py-3">{r.customer.name}<div className="text-xs text-slate-500">{r.customer.mobile}</div></td><td className="px-4 py-3">{r.project_type||'-'}</td><td className="px-4 py-3">{r.stage||'-'}</td><td className="px-4 py-3">{r.status}</td><td className="px-4 py-3">{r.estimated_value?`${r.currency} ${r.estimated_value}`:'-'}</td><td className="px-4 py-3">{r.expected_completion||'-'}</td></tr>)}{!rows.length&&<tr><td colSpan={7} className="p-8 text-center text-slate-500">No projects found.</td></tr>}</tbody></table></div>}
-export function ProjectsPage(){const route=useRoute();const detail=route.projectId??null;const setDetail=(id:number)=>visitUrl(`/projects/${id}`);const w=useWorkspace();const[data,setData]=useState<Directory<ProjectRow>|null>(null),[customers,setCustomers]=useState<{id:number;name:string;mobile:string}[]>([]),[catalog,setCatalog]=useState<Catalog>({types:[],stages:[]}),[filters,setFilters]=useState(emptyFilters),[page,setPage]=useState(1),[open,setOpen]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState(''),[busy,setBusy]=useState(false),[f,setF]=useState(emptyProject);
- const load=async()=>{try{setError('');setData(await get<Directory<ProjectRow>>('projects',{...filters,page}));}catch(e){setError((e as Error).message);setData(null)}};
- useEffect(()=>{void load()},[filters,page]);useEffect(()=>{Promise.all([projectCustomers(),get<Catalog>('project-catalogs')]).then(([c,k])=>{setCustomers(c);setCatalog(k)}).catch(e=>setError(e.message))},[]);
- const save=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError('');try{await mutate('projects',projectPayload(f));setOpen(false);setSuccess('Project saved.');void load()}catch(e){setError((e as Error).message)}finally{setBusy(false)}};
+
+export function ProjectTable({rows,onSelect}:{rows:ProjectRow[];onSelect?:(id:number)=>void}){
+ const headers=['ID','Project','Customer','Type','Phase','Status','Estimate','Completion',...(onSelect?['Action']:[])];
+ return (
+  <div className="bg-white border border-slate-200 rounded-[4px] overflow-x-auto">
+   <table className="min-w-full text-[12.5px] border-collapse">
+    <thead>
+     <tr className="bg-[#0e6b6e] text-white divide-x divide-[#0a5457]">
+      {headers.map(x=>(
+       <th className={`px-3 py-2.5 font-medium whitespace-nowrap ${x==='Action'?'text-center':'text-left'}`} key={x}>{x}</th>
+      ))}
+     </tr>
+    </thead>
+    <tbody className="divide-y divide-slate-200">
+     {rows.map(r=>(
+      <tr key={r.id} onClick={()=>onSelect?.(r.id)} className="divide-x divide-slate-200 hover:bg-slate-50/80 cursor-pointer transition-colors">
+       <td className="px-3 py-2.5 tabular-nums text-slate-600 whitespace-nowrap">{r.id}</td>
+       <td className="px-3 py-2.5">
+        {onSelect?(
+         <button type="button" className="text-[#0e6b6e] hover:underline font-medium text-left" onClick={e=>{e.stopPropagation();onSelect(r.id)}}>{r.name}</button>
+        ):(
+         <span className="font-medium text-[#0F172A]">{r.name}</span>
+        )}
+        <div className="text-[11.5px] text-slate-500">{r.site_address||'-'}</div>
+       </td>
+       <td className="px-3 py-2.5">
+        <div className="text-[#0F172A]">{r.customer.name}</div>
+        <div className="text-[11.5px] text-slate-500 tabular-nums">{r.customer.mobile}</div>
+       </td>
+       <td className="px-3 py-2.5 text-slate-700 whitespace-nowrap">{r.project_type||'-'}</td>
+       <td className="px-3 py-2.5 text-slate-700 whitespace-nowrap">{r.stage||'-'}</td>
+       <td className="px-3 py-2.5 font-medium uppercase text-[11.5px] tracking-wide text-slate-700 whitespace-nowrap">{r.status}</td>
+       <td className="px-3 py-2.5 tabular-nums text-slate-800 whitespace-nowrap">{r.estimated_value?`${r.currency} ${r.estimated_value}`:'-'}</td>
+       <td className="px-3 py-2.5 tabular-nums text-slate-600 whitespace-nowrap">{r.expected_completion||'-'}</td>
+       {onSelect&&(
+        <td className="px-3 py-2.5 text-center whitespace-nowrap">
+         <button
+          type="button"
+          title="View project"
+          aria-label={`View ${r.name}`}
+          onClick={e=>{e.stopPropagation();onSelect(r.id)}}
+          className="inline-flex items-center justify-center p-1.5 rounded text-[#0e6b6e] hover:bg-teal-50 transition-colors"
+         >
+          <Eye className="w-4 h-4"/>
+         </button>
+        </td>
+       )}
+      </tr>
+     ))}
+     {!rows.length&&(
+      <tr>
+       <td colSpan={headers.length} className="p-8 text-center text-slate-500">No projects found.</td>
+      </tr>
+     )}
+    </tbody>
+   </table>
+  </div>
+ );
+}
+
+export function ProjectsPage(){
+ const route=useRoute();
+ const detail=route.projectId??null;
+ const setDetail=(id:number)=>visitUrl(`/projects/${id}`);
+ const w=useWorkspace();
+ const[data,setData]=useState<Directory<ProjectRow>|null>(null);
+ const[customers,setCustomers]=useState<{id:number;name:string;mobile:string}[]>([]);
+ const[catalog,setCatalog]=useState<Catalog>({types:[],stages:[]});
+ const[filters,setFilters]=useState(emptyFilters);
+ const[page,setPage]=useState(1);
+ const[pageSize,setPageSize]=useState(15);
+ const[open,setOpen]=useState(false);
+ const[error,setError]=useState('');
+ const[success,setSuccess]=useState('');
+ const[busy,setBusy]=useState(false);
+ const[f,setF]=useState(emptyProject);
+
+ const load=async()=>{
+  try{
+   setError('');
+   setData(await get<Directory<ProjectRow>>('projects',{...filters,page,page_size:pageSize}));
+  }catch(e){
+   setError((e as Error).message);
+   setData(null);
+  }
+ };
+
+ useEffect(()=>{void load()},[filters,page,pageSize]);
+ useEffect(()=>{Promise.all([projectCustomers(),get<Catalog>('project-catalogs')]).then(([c,k])=>{setCustomers(c);setCatalog(k)}).catch(e=>setError(e.message))},[]);
+
+ const save=async(e:React.FormEvent)=>{
+  e.preventDefault();
+  setBusy(true);
+  setError('');
+  try{
+   await mutate('projects',projectPayload(f));
+   setOpen(false);
+   setSuccess('Project saved.');
+   void load();
+  }catch(e){
+   setError((e as Error).message);
+  }finally{
+   setBusy(false);
+  }
+ };
+
  if(detail!==null)return <ProjectDetail id={detail} onClose={()=>{visitUrl('/projects');void load()}}/>;
- return <div className="space-y-4"><PageHeader title="Projects" description="Customer projects, contacts, activity and estimates." actions={<Button variant="primary" onClick={()=>{setF({...emptyProject,branch:String(w.data?.branches.find(b=>b.status!=='Inactive')?.id||'')});setError('');setOpen(true)}}>Add project</Button>}/><ProjectFilters value={filters} onChange={x=>{setPage(1);setFilters(x)}} catalog={catalog}/><ProjectImportExport filters={filters} onDone={load}/>{error&&<p role="alert" className="p-3 bg-red-50 text-red-700">{error}</p>}{success&&<p role="status">{success}</p>}{data&&<><ProjectTable rows={data.results} onSelect={setDetail}/><div className="flex gap-3 items-center"><Button disabled={page<=1} onClick={()=>setPage(page-1)}>Previous</Button><span>{data.count} projects ? Page {data.page} of {data.total_pages||1}</span><Button disabled={page>=data.total_pages} onClick={()=>setPage(page+1)}>Next</Button></div></>}{open&&<div role="dialog" aria-modal="true" aria-label="Add project" className="fixed inset-0 bg-black/30 flex items-center justify-center p-4 z-40"><form onSubmit={save} className="bg-white rounded-lg p-6 w-full max-w-4xl max-h-[90vh] overflow-y-auto space-y-4"><h2 className="font-semibold text-xl">Add project</h2>{error&&<p role="alert" className="text-red-700">{error}</p>}<ProjectForm value={f} onChange={setF} catalog={catalog} customers={customers}/><div className="flex justify-end gap-2"><Button disabled={busy} onClick={()=>setOpen(false)}>Cancel</Button><Button disabled={busy} type="submit" variant="primary">{busy?'Saving...':'Save project'}</Button></div></form></div>}</div>;
+
+ const rows=data?.results||[];
+ const statusCount=(status:string)=>rows.filter(r=>r.status===status).length;
+
+ return (
+  <div className="space-y-4">
+   <PageHeader
+    title="Projects"
+    actions={
+     <Button
+      variant="primary"
+      onClick={()=>{
+       setF({...emptyProject,branch:String(w.data?.branches.find(b=>b.status!=='Inactive')?.id||'')});
+       setError('');
+       setOpen(true);
+      }}
+     >
+      Add project
+     </Button>
+    }
+   />
+
+   <ProjectFilters
+    value={filters}
+    onChange={x=>{setPage(1);setFilters(x)}}
+    catalog={catalog}
+    actions={<ProjectImportExport filters={filters} onDone={load}/>}
+    summary={data?(
+     <>
+      <span><strong className="font-semibold text-[#0F172A]">Total Projects:</strong> {data.count}</span>
+      <span><strong className="font-semibold text-[#0F172A]">Planned:</strong> {statusCount('Planned')}</span>
+      <span><strong className="font-semibold text-[#0F172A]">Active:</strong> {statusCount('Active')}</span>
+      <span><strong className="font-semibold text-[#0F172A]">On Hold:</strong> {statusCount('On Hold')}</span>
+      <span><strong className="font-semibold text-[#0F172A]">Completed:</strong> {statusCount('Completed')}</span>
+     </>
+    ):undefined}
+   />
+
+   {error&&<p role="alert" className="p-3 bg-red-50 border border-red-200 rounded text-red-700 text-sm">{error}</p>}
+   {success&&<p role="status" className="p-3 bg-green-50 border border-green-200 rounded text-green-800 text-sm">{success}</p>}
+
+   <div className="flex flex-wrap items-center justify-between gap-3">
+    <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+     <span>Show</span>
+     <select
+      aria-label="Entries per page"
+      className="h-8 rounded-[4px] border border-slate-300 bg-white px-2 text-[12.5px] text-[#0F172A]"
+      value={pageSize}
+      onChange={e=>{setPageSize(Number(e.target.value));setPage(1)}}
+     >
+      {[15,30,50,100].map(n=><option key={n} value={n}>{n}</option>)}
+     </select>
+     <span>entries</span>
+    </label>
+
+    <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
+     <span>Search:</span>
+     <input
+      aria-label="Search"
+      type="search"
+      className="h-8 w-56 rounded-[4px] border border-slate-300 bg-white px-2.5 text-[12.5px] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0e6b6e]/20 focus:border-[#0e6b6e]"
+      placeholder="Project, customer or mobile"
+      value={filters.search}
+      onChange={e=>{setPage(1);setFilters({...filters,search:e.target.value})}}
+     />
+    </label>
+   </div>
+
+   {data&&(
+    <>
+     <ProjectTable rows={data.results} onSelect={setDetail}/>
+     <div className="flex flex-wrap justify-between items-center gap-3 text-[12.5px] text-slate-600">
+      <span>{data.count} projects · Page {data.page} of {data.total_pages||1}</span>
+      <div className="flex gap-2">
+       <Button size="sm" variant="secondary" disabled={page<=1} onClick={()=>setPage(page-1)}>Previous</Button>
+       <Button size="sm" variant="secondary" disabled={page>=data.total_pages} onClick={()=>setPage(page+1)}>Next</Button>
+      </div>
+     </div>
+    </>
+   )}
+
+   <Drawer open={open} onClose={()=>!busy&&setOpen(false)} title="Add project" widthClass="max-w-2xl">
+    <form onSubmit={save} className="space-y-5">
+     {error&&<p role="alert" className="p-3 bg-red-50 border border-red-200 rounded text-red-700 text-xs">{error}</p>}
+     <ProjectForm value={f} onChange={setF} catalog={catalog} customers={customers}/>
+     <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+      <Button disabled={busy} variant="secondary" onClick={()=>setOpen(false)}>Cancel</Button>
+      <Button disabled={busy} type="submit" variant="primary">{busy?'Saving...':'Save project'}</Button>
+     </div>
+    </form>
+   </Drawer>
+  </div>
+ );
 }
