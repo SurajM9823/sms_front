@@ -27,7 +27,6 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       >
         <Topbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
-          <p className="mb-4 text-xs text-slate-500">Branches, employees, work reports and SMS settings are saved on the server. Other pages still use browser-local data.</p>
           {children}
         </main>
       </div>
