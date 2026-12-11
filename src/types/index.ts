@@ -5,6 +5,8 @@ export type NavSection =
   | 'customers'
   | 'sales'
   | 'projects'
+  | 'work'
+  | 'siteVisits'
   | 'projectReports'
   | 'employees'
   | 'branches'

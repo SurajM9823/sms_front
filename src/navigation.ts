@@ -5,11 +5,12 @@ export const pagePaths: Record<NavSection, string> = {
   dashboard: '/dashboard', customers: '/customers', sales: '/sales',
   projects: '/projects', projectReports: '/project-reports', employees: '/employees',
   branches: '/branches', reports: '/reports', sms: '/sms', profile: '/profile', settings: '/settings',
+  work: '/work', siteVisits: '/site-visits',
 };
 const tabs: Partial<Record<NavSection, string[]>> = {
   customers: ['inquiries', 'followups', 'overdue', 'overview', 'activities', 'sales'],
   employees: ['list', 'birthdays', 'daily', 'field'],
-  sms: ['campaigns', 'automation', 'history', 'templates'],
+  sms: ['campaigns', 'automation', 'history', 'templates', 'gateway', 'schedule'],
   settings: ['gateway', 'roles', 'general'],
   reports: ['visits', 'sales', 'sms', 'daily', 'field', 'branchwise'],
 };
@@ -18,6 +19,7 @@ export interface NavigationRoute {
   subTab?: string;
   selectedCustomerId?: string;
   projectId?: number;
+  workId?: number;
   found: boolean;
 }
 export function readRoute(address = window.location.pathname + window.location.search): NavigationRoute {
@@ -28,6 +30,8 @@ export function readRoute(address = window.location.pathname + window.location.s
   if (path === '/follow-ups') return {section: 'customers', subTab: url.searchParams.get('status') === 'overdue' ? 'overdue' : 'followups', found: true};
   const project = path.match(/^\/projects\/([1-9]\d*)$/);
   if (project) return {section: 'projects', projectId: Number(project[1]), found: true};
+  const work = path.match(/^\/work\/([1-9]\d*)$/);
+  if (work) return {section: 'work', workId: Number(work[1]), found: true};
   const customer = path.match(/^\/customers\/([1-9]\d*)(?:\/(overview|inquiries|activities|followups|sales))?$/);
   if (customer) return {section: 'customers', selectedCustomerId: customer[1], subTab: customer[2], found: true};
   for (const [section, base] of Object.entries(pagePaths) as [NavSection, string][]) {

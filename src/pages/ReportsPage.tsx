@@ -1,3 +1,4 @@
+import {SmsHistoryReport} from './SmsWorkflowPage';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -312,6 +313,8 @@ export const ReportsPage: React.FC = () => {
   const currentReportLabel =
     REPORT_LIST.find((r) => r.id === activeReport)?.label ?? 'Report';
 
+  if(activeReport==='sms')return <div className="space-y-4"><PageHeader title="SMS report" description="Saved scheduled messages and provider submission results." actions={<Button onClick={()=>navigate('reports')}>Back to reports</Button>}/><SmsHistoryReport/></div>;
+
   return (
     <div className="space-y-4">
       <PrintHeader
@@ -557,77 +560,6 @@ export const ReportsPage: React.FC = () => {
               totalItems={salesPagination.totalItems}
               offset={salesPagination.offset}
               onPageChange={salesPagination.setPage}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* REPORT 3: SMS REPORT */}
-      {activeReport === 'sms' && (
-        <div className="space-y-3 print-container">
-          <div className="bg-white border border-slate-200 rounded-[6px] px-4 py-2.5 flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
-            <span className="text-slate-600">
-              Total SMS: <strong className="text-[#0F172A] tabular-nums">{smsRows.length}</strong>
-            </span>
-            <span className="text-slate-600">
-              Sent / Delivered:{' '}
-              <strong className="text-[#15803D] tabular-nums">
-                {smsRows.filter((l) => l.status !== 'Failed (Demo)' && l.status !== 'Pending').length}
-              </strong>
-            </span>
-            <span className="text-slate-600">
-              Failed:{' '}
-              <strong className="text-[#B91C1C] tabular-nums">
-                {smsRows.filter((l) => l.status === 'Failed (Demo)').length}
-              </strong>
-            </span>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-[6px] overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[12px] font-medium text-slate-600">
-                    <th className="py-2.5 px-3.5">Date &amp; Time</th>
-                    <th className="py-2.5 px-3">Recipient</th>
-                    <th className="py-2.5 px-3">Mobile</th>
-                    <th className="py-2.5 px-3">SMS Type</th>
-                    <th className="py-2.5 px-3">Branch</th>
-                    <th className="py-2.5 px-3.5">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-[13px]">
-                  {smsPagination.paginatedItems.length === 0 ? (
-                    <tr>
-                      <td colSpan={6}>
-                        <EmptyState title="No SMS records in selected date range" />
-                      </td>
-                    </tr>
-                  ) : (
-                    smsPagination.paginatedItems.map((l) => (
-                      <tr key={l.id}>
-                        <td className="py-2 px-3.5 tabular-nums whitespace-nowrap text-slate-600">
-                          {formatDateTimeShort(l.sentAt)}
-                        </td>
-                        <td className="py-2 px-3 font-medium">{l.recipientName}</td>
-                        <td className="py-2 px-3 font-mono-num text-slate-700">{l.mobile}</td>
-                        <td className="py-2 px-3">{l.type}</td>
-                        <td className="py-2 px-3">{getBranchName(l.branchId)}</td>
-                        <td className="py-2 px-3.5">
-                          <StatusBadge status={l.status} />
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <PaginationBar
-              page={smsPagination.page}
-              totalPages={smsPagination.totalPages}
-              totalItems={smsPagination.totalItems}
-              offset={smsPagination.offset}
-              onPageChange={smsPagination.setPage}
             />
           </div>
         </div>

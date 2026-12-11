@@ -8,6 +8,9 @@ it('gives every primary page its own round-trippable URL',()=>{
 it('round-trips nested tabs and record details',()=>{
  for(const [section,tab] of [['employees','daily'],['sms','history'],['settings','roles'],['reports','sales'],['customers','inquiries'],['customers','followups'],['customers','overdue']] as const){expect(readRoute(navigationHref(section,tab))).toMatchObject({section,subTab:tab,found:true})}
  expect(readRoute('/projects/123')).toMatchObject({section:'projects',projectId:123,found:true});
+ expect(readRoute('/work/123')).toMatchObject({section:'work',workId:123,found:true});
+ expect(readRoute('/site-visits')).toMatchObject({section:'siteVisits',found:true});
+ expect(readRoute('/sms/schedule')).toMatchObject({section:'sms',subTab:'schedule',found:true});
  expect(readRoute(navigationHref('customers','sales','41'))).toMatchObject({section:'customers',selectedCustomerId:'41',subTab:'sales',found:true});
 });
 it('handles trailing slashes and rejects unsupported pages and IDs',()=>{
