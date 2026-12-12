@@ -66,3 +66,11 @@
 /* Compact record labels and values used by detail and report screens. */
 .record-facts dt { font-size: 11px; color: #64748b; font-weight: 500; }
 .record-facts dd { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+/* Configurable forms retain compact, responsive field layouts. */
+.custom-form-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; }
+@media (min-width:640px) { .custom-form-grid { grid-template-columns:repeat(var(--tablet-columns,2),minmax(0,1fr)); } }
+@media (min-width:1024px) {
+  .custom-form-grid { grid-template-columns:repeat(var(--form-columns,4),minmax(0,1fr)); }
+  .custom-form-cell { grid-column:span var(--field-span,1); }
+  .custom-form-new-row { grid-column-start:1; }
+}

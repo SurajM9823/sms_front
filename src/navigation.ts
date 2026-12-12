@@ -2,7 +2,7 @@ import {useSyncExternalStore} from 'react';
 import type {NavSection} from './types';
 
 export const pagePaths: Record<NavSection, string> = {
-  dashboard: '/dashboard', chat: '/chat', notifications: '/notifications', documents: '/documents', customers: '/customers', sales: '/sales',
+  dashboard: '/dashboard', calendar: '/calendar', chat: '/chat', notifications: '/notifications', documents: '/documents', forms: '/forms', customers: '/customers', sales: '/sales',
   projects: '/projects', projectReports: '/project-reports', employees: '/employees',
   branches: '/branches', reports: '/reports', sms: '/sms', profile: '/profile', settings: '/settings',
   work: '/work', siteVisits: '/site-visits',
@@ -12,7 +12,7 @@ const tabs: Partial<Record<NavSection, string[]>> = {
   employees: ['list', 'birthdays', 'daily', 'field'],
   sms: ['campaigns', 'automation', 'history', 'templates', 'gateway', 'schedule'],
   settings: ['gateway', 'roles', 'general'],
-  reports: ['overview', 'performance', 'customers', 'inquiries', 'visits', 'sales', 'sms', 'daily', 'field', 'branchwise', 'projects', 'work', 'employee-work', 'site-visits', 'followups'],
+  reports: ['overview', 'performance', 'custom-forms', 'customers', 'inquiries', 'visits', 'sales', 'sms', 'daily', 'field', 'branchwise', 'projects', 'work', 'employee-work', 'site-visits', 'followups'],
 };
 export interface NavigationRoute {
   section: NavSection;
@@ -20,12 +20,19 @@ export interface NavigationRoute {
   selectedCustomerId?: string;
   projectId?: number;
   workId?: number;
+  customFormId?: number;
+  formMode?: 'design'|'new'|'report';
+  submissionId?: number;
   found: boolean;
 }
 export function readRoute(address = window.location.pathname + window.location.search): NavigationRoute {
   const url = new URL(address, window.location.origin);
   const path = url.pathname.replace(/\/+$/, '') || '/';
   if (path === '/') return {section: 'dashboard', found: true};
+  const submission = path.match(/^\/forms\/submissions\/([1-9]\d*)$/);
+  if (submission) return {section:'forms',submissionId:Number(submission[1]),found:true};
+  const form = path.match(/^\/forms\/([1-9]\d*)\/(design|new|report)$/);
+  if (form) return {section:'forms',customFormId:Number(form[1]),formMode:form[2] as NavigationRoute['formMode'],found:true};
   if (path === '/inquiries') return {section: 'customers', subTab: 'inquiries', found: true};
   if (path === '/follow-ups') return {section: 'customers', subTab: url.searchParams.get('status') === 'overdue' ? 'overdue' : 'followups', found: true};
   const project = path.match(/^\/projects\/([1-9]\d*)$/);

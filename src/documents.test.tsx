@@ -56,6 +56,18 @@ it('opens folders and shows the folder path', async () => {
   expect(screen.getByRole('navigation', {name: 'Folder path'})).toBeTruthy();
 });
 
+it('switches between list and grid layouts', async () => {
+  render(<DocumentsPage />);
+  await screen.findByText('Kitchen');
+  const folderButton = screen.getByText('Kitchen', {selector: 'span.block'}).closest('button');
+  expect(folderButton?.parentElement?.className).toContain('px-4');
+  fireEvent.click(screen.getByRole('button', {name: 'Show grid view'}));
+  expect(folderButton?.parentElement?.className).toContain('rounded-lg');
+  expect(screen.getByRole('button', {name: 'Show grid view'}).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button', {name: 'Show list view'}));
+  expect(folderButton?.parentElement?.className).toContain('px-4');
+});
+
 it('creates a project-linked folder in the selected branch', async () => {
   render(<DocumentsPage />);
   await screen.findByText('Kitchen');

@@ -1,4 +1,5 @@
 import {ProjectWork} from './ProjectWork';
+import {LinkedCustomForms} from '../pages/CustomFormEntry';
 import {visitUrl} from '../navigation';
 import React,{useEffect,useRef,useState} from 'react';
 import {CheckCircle2} from 'lucide-react';
@@ -74,6 +75,7 @@ export function ProjectDetail({id,onClose}:{id:number;onClose:()=>void}){
     {p.stage_history.length?<div className="space-y-1.5">{p.stage_history.map(h=><p key={h.id} className="text-[12.5px] text-slate-700">{h.from_stage||'Start'} → <strong>{h.to_stage}</strong>{h.reason?` · ${h.reason}`:''} <span className="text-xs text-slate-500 ml-1">{new Date(h.changed_at).toLocaleString()}</span></p>)}</div>:<p className="text-xs text-slate-500">No phase changes recorded.</p>}
    </div>
   </section>
+  <LinkedCustomForms target="project" record={p.id} branch={p.branch.id}/>
   <ProjectWork project={{id:p.id,name:p.name}} customer={{id:p.customer.id,name:p.customer.name}} branch={p.branch}/>
   <section className={card}>
    <h2 className="text-[14px] font-semibold text-[#0F172A] border-b border-slate-100 pb-2">Project documents</h2>

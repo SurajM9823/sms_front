@@ -102,6 +102,7 @@ beforeEach(() => { window.history.replaceState(null, '', '/');
     if (url.pathname === '/api/workspace/employees/') return json(directory(employees, url));
     if (url.pathname === '/api/workspace/available-users/') return json({results: [{id: 9, username: 'existing', first_name: 'Existing', last_name: 'User', email: '', branch_id: 1}, {id: 99, username: 'other-branch-user', first_name: 'Other', last_name: 'Branch', email: '', branch_id: 2}]});
     if (url.pathname.includes('/reports/')) return json(directory([], url));
+    if (url.pathname === '/api/workspace/custom-forms/') return json(directory([], url));
     throw new Error(`Unexpected request: ${url}`);
   }));
   Object.defineProperty(URL, 'createObjectURL', {value: vi.fn(() => 'blob:export'), configurable: true});

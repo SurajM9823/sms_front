@@ -5,6 +5,7 @@ import {useWorkspace} from '../context/WorkspaceContext';
 import {PageHeader} from '../components/ui/PageHeader';
 import {Button} from '../components/ui/Button';
 import {Notice, message, FilterCard, filterControlClass} from '../components/WorkspaceUI';
+import {visitUrl} from '../navigation';
 
 interface FollowUp {id: number; inquiry_id: number; customer_id: number; customer_name: string; branch_name: string; action: string; due_at: string; priority: string; employee: string}
 interface Overview {
@@ -15,7 +16,13 @@ interface Overview {
   recent_sales: {id: number; customer_id: number; customer_name: string; inquiry_id: number | null; reference: string; amount: string; date: string; branch_name: string}[];
   recent_activities: {id: number; customer_id: number; customer_name: string; type: string; occurred_at: string; branch_name: string}[];
 }
+interface DashboardCalendarEvent {
+  id: string; record_type: 'work' | 'follow-up'; record_id: number; title: string;
+  work_type: string; start: string; status: string; customer: {id: number; name: string};
+  project: {id: number; name: string} | null; employee: string;
+}
 function dateKey(date: Date) {return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;}
+function addDays(date: Date, count: number) {const result = new Date(date.getFullYear(), date.getMonth(), date.getDate()); result.setDate(result.getDate() + count); return result;}
 
 export function DashboardPage() {
   const {effectiveBranchId, navigate} = useApp(); const workspace = useWorkspace();
@@ -25,6 +32,8 @@ export function DashboardPage() {
   const [data, setData] = useState<Overview | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [revision, setRevision] = useState(0);
   const [projects, setProjects] = useState<{id: number; status: string}[]>([]);
   const [workItems, setWorkItems] = useState<{id: number; status: string; overdue: boolean}[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<DashboardCalendarEvent[]>([]);
+  const [calendarError, setCalendarError] = useState('');
   useEffect(() => {if (!workspace.loading && workspace.data) setBranch(effectiveBranchId);}, [effectiveBranchId, workspace.loading, workspace.data]);
   useEffect(() => {
     const controller = new AbortController(); setLoading(true); setError(''); setData(null);
@@ -32,6 +41,12 @@ export function DashboardPage() {
     if (workspace.error || !workspace.data) {setError(workspace.error || 'Unable to load workspace. Please retry.'); setLoading(false); return () => controller.abort();}
     if (!from || !to) {setError('Choose both overview dates.'); setLoading(false); return () => controller.abort();}
     const branchParam: Record<string,string> = branch !== 'all' ? {branch} : {};
+    const agendaFrom = dateKey(new Date());
+    const agendaTo = dateKey(addDays(new Date(), 13));
+    setCalendarError('');
+    get<{events: DashboardCalendarEvent[]}>('calendar', {from: agendaFrom, to: agendaTo, ...branchParam}, controller.signal)
+      .then(result => {if (!controller.signal.aborted) setCalendarEvents(result.events);})
+      .catch(cause => {if (!controller.signal.aborted) setCalendarError(message(cause));});
     Promise.all([
       get<Overview>('crm/overview', {from, to, branch}, controller.signal),
       get<Directory<{id: number; status: string}>>('projects', {...branchParam, page_size: 100}, controller.signal).catch(() => null),
@@ -48,6 +63,10 @@ export function DashboardPage() {
     return () => controller.abort();
   }, [from, to, branch, revision, workspace.loading, workspace.error, workspace.data]);
   function openCustomer(id: number, tab: string) {navigate('customers', tab, String(id));}
+  function openCalendarEvent(event: DashboardCalendarEvent) {
+    if (event.record_type === 'work') visitUrl(`/work/${event.record_id}`);
+    else navigate('customers', 'followups', String(event.customer.id));
+  }
   function followUps(title: string, rows: FollowUp[]) {
     return <section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">{title}</h2>{rows.length ? rows.map(row => <div key={row.id} className="border-t pt-2 text-sm"><button type="button" className="text-blue-900 hover:underline font-medium" onClick={() => openCustomer(row.customer_id, 'followups')}>{row.customer_name}</button><div>{row.action} · {new Date(row.due_at).toLocaleString()}</div><div className="text-xs text-slate-500">{row.employee} · {row.priority} · {row.branch_name} · Follow-up #{row.id}</div></div>) : <p className="text-sm text-slate-500">No matching pending work.</p>}</section>;
   }
@@ -133,6 +152,19 @@ export function DashboardPage() {
         </div>
       </div>
       <section className="space-y-3"><div className="flex flex-wrap gap-3 items-center"><h2 className="text-sm font-semibold">Outstanding follow-ups now · all dates</h2><Button size="sm" onClick={() => navigate('customers', 'followups')}>Pending work: {data.follow_ups.pending}</Button><Button size="sm" onClick={() => navigate('customers', 'overdue')}>Overdue work: {data.follow_ups.overdue}</Button></div><p className="text-xs text-slate-500">These counts ignore the selected registration/sales period so older overdue work remains visible. Branch selection still applies. Refresh to update due status.</p><div className="grid lg:grid-cols-2 gap-3">{followUps('Oldest overdue follow-ups', data.follow_ups.oldest_overdue)}{followUps('Upcoming follow-ups', data.follow_ups.upcoming)}</div></section>
+      <section className="rounded border bg-white p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div><h2 className="text-sm font-semibold">Upcoming schedule</h2><p className="text-xs text-slate-500">Visits, project work and follow-ups for the next 14 days.</p></div>
+          <Button size="sm" variant="secondary" onClick={() => navigate('calendar')}>Open calendar</Button>
+        </div>
+        {calendarError ? <Notice error={`Could not load upcoming schedules: ${calendarError}`} /> : null}
+        {!calendarError && calendarEvents.filter(event => new Date(event.start) >= new Date() && event.status !== 'Cancelled' && event.status !== 'Completed' && event.status !== 'Approved').slice(0, 6).map(event =>
+          <button key={event.id} type="button" onClick={() => openCalendarEvent(event)} className="flex w-full flex-wrap items-center justify-between gap-2 border-t border-slate-200 py-2 text-left hover:bg-slate-50">
+            <span className="min-w-0"><strong className="block truncate text-sm text-blue-900">{event.title} · {event.customer.name}</strong><span className="text-xs text-slate-500">{event.work_type}{event.project ? ` · ${event.project.name}` : ''} · {event.employee}</span></span>
+            <span className="text-right text-xs text-slate-600">{new Date(event.start).toLocaleString(undefined, {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})}</span>
+          </button>)}
+        {!calendarError && !calendarEvents.some(event => new Date(event.start) >= new Date() && event.status !== 'Cancelled' && event.status !== 'Completed' && event.status !== 'Approved') && <p className="border-t border-slate-200 py-4 text-sm text-slate-500">No upcoming schedules. Create a visit, project task or follow-up from the calendar.</p>}
+      </section>
       <div className="grid lg:grid-cols-2 gap-3"><section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">Recent sales in this period</h2>{data.recent_sales.length ? data.recent_sales.map(row => <div key={row.id} className="border-t pt-2 text-sm"><button type="button" className="text-blue-900 hover:underline font-medium" onClick={() => openCustomer(row.customer_id, 'sales')}>{row.customer_name}</button><div>{row.reference} · NPR {row.amount}</div><div className="text-xs text-slate-500">{row.date} · {row.branch_name}</div></div>) : <p className="text-sm text-slate-500">No recorded sales in this period.</p>}</section><section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">Recent customer activity in this period</h2>{data.recent_activities.length ? data.recent_activities.map(row => <div key={row.id} className="border-t pt-2 text-sm"><button type="button" className="text-blue-900 hover:underline font-medium" onClick={() => openCustomer(row.customer_id, 'activities')}>{row.customer_name}</button><div>{row.type}</div><div className="text-xs text-slate-500">{new Date(row.occurred_at).toLocaleString()} · {row.branch_name}</div></div>) : <p className="text-sm text-slate-500">No recorded customer activity in this period.</p>}</section></div>
     </>}
   </div>;

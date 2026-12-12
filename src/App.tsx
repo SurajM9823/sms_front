@@ -7,6 +7,7 @@ import {ProfilePage} from './pages/ProfilePage';
 import { AppProvider, useApp } from './context/AppContext';
 import { AppShell } from './components/layout/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
+import { CalendarPage } from './pages/CalendarPage';
 import { SmsManagementPage } from './pages/SmsManagementPage';
 import { WorkPage } from './pages/WorkPage';
 import { SiteVisitsPage } from './pages/SiteVisitsPage';
@@ -21,6 +22,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { ChatPage } from './pages/ChatPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { DocumentsPage } from './pages/DocumentsPage';
+import { CustomFormsPage } from './pages/CustomFormsPage';
 import { ChatProvider } from './context/ChatContext';
 
 const ActivePageRouter: React.FC = () => {
@@ -29,6 +31,8 @@ const ActivePageRouter: React.FC = () => {
   const route = useRoute();
   if (!route.found) return <div className="space-y-4 p-6"><h1 className="text-2xl font-semibold">Page not found</h1><p>This address does not match a workspace page.</p><a className="text-blue-800 underline" href="/dashboard">Go to dashboard</a></div>;
   switch (activeNav) {
+    case 'forms':
+      return <CustomFormsPage />;
     case 'profile':
       return <ProfilePage />;
     case 'chat':
@@ -39,6 +43,8 @@ const ActivePageRouter: React.FC = () => {
       return <DocumentsPage />;
     case 'dashboard':
       return <DashboardPage />;
+    case 'calendar':
+      return <CalendarPage />;
     case 'sms':
       return <SmsManagementPage />;
     case 'work':

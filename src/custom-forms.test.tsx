@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+import React from 'react';
+import {beforeEach,afterEach,it,expect,vi} from 'vitest';
+import {cleanup,render,screen,fireEvent,waitFor,within} from '@testing-library/react';
+import {CustomFormsPage} from './pages/CustomFormsPage';
+import {CustomFormFields} from './components/CustomFormFields';
+import {get,mutate,exportRecords} from './api/workspace';
+import {FormRecord,FormSchema} from './api/customForms';
+vi.mock('./api/workspace',()=>({get:vi.fn(),mutate:vi.fn(),exportRecords:vi.fn(),url:(path:string)=>`/api/workspace/${path}/`}));
+vi.mock('./context/WorkspaceContext',()=>({useWorkspace:()=>({data:{permissions:{manage_branches:true,manage_employees:true},branches:[{id:1,name:'Main',status:'Active'}]}})}));
+let form:FormRecord,schema:FormSchema,failSave:boolean;
+const directory=(results:any[])=>({results,count:results.length,page:1,page_size:15,total_pages:1});
+function report(){return {...directory([{id:7,created_at:'2026-12-12T10:00:00Z',created_by:'Employee',branch:'Main',target:'',budget:'10.50',tags:'Tiles'}]),schema:form.schema,version:9,version_number:1,versions:[{id:9,number:1}],can_configure:true,report_revision:0,columns:[{key:'created_at',label:'Submitted'},{key:'budget',label:'Budget'},{key:'tags',label:'Products'}]}}
+beforeEach(()=>{
+ vi.clearAllMocks();failSave=false;window.history.replaceState(null,'','/forms');
+ schema={name:'Site inspection',target:'general',columns:4,fields:[{key:'budget',label:'Budget',type:'currency',span:1,required:true,report_column:true,filterable:true,sortable:true,new_row:false,max_length:500},{key:'tags',label:'Products',type:'multiselect',span:2,required:false,report_column:true,filterable:true,sortable:false,new_row:false,options:[{value:'tiles',label:'Tiles'},{value:'marble',label:'Marble'}]}]};
+ form={id:1,name:schema.name,target:'general',active:true,revision:0,published_version:9,published_number:1,field_count:2,can_design:true,updated_at:'2026-12-12T10:00:00Z',schema,draft:schema,versions:[{id:9,number:1}]};
+ vi.mocked(get).mockImplementation(async(path:string)=>{
+  if(path==='custom-forms')return {...directory([form]),can_design:true} as any;
+  if(path==='custom-forms/1')return JSON.parse(JSON.stringify(form));
+  if(path==='custom-forms/1/report')return report() as any;
+  if(path==='custom-form-submissions/7')return {id:7,form:'Site inspection',form_id:1,form_version_id:9,version:1,branch:'Main',branch_id:1,target:'',target_type:'general',target_id:null,values:{budget:'10.50',tags:['tiles']},revision:0,created_by:'Employee',created_at:'2026-12-12T10:00:00Z',can_edit:true,schema,files:[],history:[{id:1,values:{budget:'10.50',tags:['tiles']},reason:'',actor:'Employee',created_at:'2026-12-12T10:00:00Z'}]} as any;
+  return directory([]) as any;
+ });
+ vi.mocked(mutate).mockImplementation(async(path:string,data:any)=>{
+  if(failSave){failSave=false;throw new Error('Save failed. Retry.')}
+  if(path==='custom-forms/1'){form={...form,revision:form.revision+1,draft:data.schema,schema:data.action==='publish'?data.schema:form.schema};return form as any}
+  if(path==='custom-forms/1/submissions')return {id:7} as any;
+  if(path==='custom-form-submissions/7')return {id:7,form:'Site inspection',form_id:1,form_version_id:9,version:1,branch:'Main',branch_id:1,target:'',values:data.values,revision:1,created_by:'Employee',created_at:'2026-12-12T10:00:00Z',can_edit:true,schema,files:[],history:[]} as any;
+  return {saved:true} as any;
+ });
+ vi.mocked(exportRecords).mockResolvedValue(undefined);
+});
+afterEach(cleanup);
+
+it('uses the standard form directory with working design, fill and report actions',async()=>{
+ render(<CustomFormsPage/>);await screen.findByRole('cell',{name:'Site inspection'});
+ expect(screen.getByRole('columnheader',{name:'Version'})).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Design'}));
+ await screen.findByLabelText('Columns per row');
+ expect(window.location.pathname).toBe('/forms/1/design');
+});
+
+it('designs five-column layouts, adds radio options and publishes report controls',async()=>{
+ window.history.replaceState(null,'','/forms/1/design');render(<CustomFormsPage/>);
+ fireEvent.change(await screen.findByLabelText('Columns per row'),{target:{value:'5'}});
+ fireEvent.click(screen.getByRole('button',{name:'Add field'}));const modal=screen.getByRole('dialog');
+ fireEvent.change(within(modal).getByLabelText('Field label'),{target:{value:'Site condition'}});
+ fireEvent.change(within(modal).getByLabelText('Field type'),{target:{value:'radio'}});
+ fireEvent.change(within(modal).getByLabelText('Options'),{target:{value:'Ready\nNeeds work'}});
+ fireEvent.click(within(modal).getByLabelText('Use in filters'));fireEvent.click(within(modal).getByLabelText('Allow sorting'));
+ fireEvent.click(within(modal).getByRole('button',{name:'Save field'}));
+ await screen.findByRole('cell',{name:'Site condition'});
+ fireEvent.click(screen.getByRole('button',{name:'Preview'}));
+ expect(screen.getByRole('dialog').querySelector('.custom-form-grid')?.getAttribute('style')).toContain('--form-columns: 5');
+ expect(within(screen.getByRole('dialog')).getByRole('radio',{name:'Ready'})).toBeTruthy();
+ fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Close modal'}));
+ fireEvent.click(screen.getByRole('button',{name:'Publish'}));await screen.findByText('Published.');
+ expect(mutate).toHaveBeenCalledWith('custom-forms/1',expect.objectContaining({action:'publish',schema:expect.objectContaining({columns:5,fields:expect.arrayContaining([expect.objectContaining({label:'Site condition',type:'radio',filterable:true,sortable:true,options:expect.arrayContaining([expect.objectContaining({label:'Ready'})])})])})}));
+});
+
+it('submits typed answers and preserves the request reference when a save fails',async()=>{
+ window.history.replaceState(null,'','/forms/1/new');render(<CustomFormsPage/>);
+ fireEvent.change(await screen.findByLabelText('Budget'),{target:{value:'25.50'}});
+ fireEvent.click(screen.getByRole('checkbox',{name:'Tiles'}));
+ failSave=true;fireEvent.click(screen.getByRole('button',{name:'Submit form'}));await screen.findByRole('alert');
+ expect((screen.getByLabelText('Budget') as HTMLInputElement).value).toBe('25.50');
+ const first=(vi.mocked(mutate).mock.calls.find(([path])=>path==='custom-forms/1/submissions')![1] as any).request_id;
+ fireEvent.click(screen.getByRole('button',{name:'Submit form'}));await screen.findByRole('button',{name:'Correct submission'});
+ expect(window.location.pathname).toBe('/forms/submissions/7');
+ const attempts=vi.mocked(mutate).mock.calls.filter(([path])=>path==='custom-forms/1/submissions');
+ expect(attempts[1][1]).toEqual(expect.objectContaining({request_id:first,values:{budget:'25.50',tags:['tiles']},branch:1,version:9}));
+});
+
+it('filters, sorts and exports the selected published version, retaining URL state',async()=>{
+ window.history.replaceState(null,'','/forms/1/report');render(<CustomFormsPage/>);
+ await screen.findByRole('cell',{name:'10.50'});
+ await waitFor(()=>expect(new URLSearchParams(window.location.search).get('version')).toBe('9'));
+ fireEvent.click(screen.getByRole('button',{name:'Add field filter'}));
+ fireEvent.change(screen.getByLabelText('Filter condition 1'),{target:{value:'gte'}});
+ fireEvent.change(screen.getByLabelText('Filter value 1'),{target:{value:'5'}});
+ fireEvent.change(screen.getByLabelText('Form report sort'),{target:{value:'budget'}});
+ fireEvent.click(screen.getByRole('button',{name:'Apply filters'}));
+ await waitFor(()=>expect(get).toHaveBeenLastCalledWith('custom-forms/1/report',expect.objectContaining({version:'9',sort:'budget',filters:JSON.stringify([{key:'budget',op:'gte',value:'5'}])}),expect.any(AbortSignal)));
+ fireEvent.click(screen.getByRole('button',{name:'CSV'}));
+ await waitFor(()=>expect(exportRecords).toHaveBeenCalledWith('custom-forms/1/report',expect.objectContaining({version:'9',sort:'budget'}),'csv'));
+});
+
+it('updates reporting flags on the existing version without publishing a new form',async()=>{
+ window.history.replaceState(null,'','/forms/1/report?version=9');render(<CustomFormsPage/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Configure report fields'}));
+ fireEvent.click(screen.getByLabelText('Filter Budget'));
+ fireEvent.click(screen.getByRole('button',{name:'Save report settings'}));
+ await waitFor(()=>expect(mutate).toHaveBeenCalledWith('custom-forms/1/report',expect.objectContaining({version:9,revision:0,settings:expect.objectContaining({budget:expect.objectContaining({filterable:false})})})));
+});
+
+it('corrects a saved submission with a required reason and the original form schema',async()=>{
+ window.history.replaceState(null,'','/forms/submissions/7');render(<CustomFormsPage/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Correct submission'}));
+ fireEvent.change(screen.getByLabelText('Budget'),{target:{value:'12.00'}});fireEvent.change(screen.getByLabelText('Correction reason'),{target:{value:'Corrected measurement'}});
+ fireEvent.click(screen.getByRole('button',{name:'Save correction'}));
+ await waitFor(()=>expect(mutate).toHaveBeenCalledWith('custom-form-submissions/7',expect.objectContaining({revision:0,reason:'Corrected measurement',values:{budget:'12.00',tags:['tiles']}})));
+});
+
+it('renders multiple field types without injecting HTML',()=>{
+ const fields=[{...schema.fields[0],key:'yes',label:'Confirmed',type:'boolean',required:false},{...schema.fields[0],key:'consent',label:'Consent',type:'checkbox',required:false},{...schema.fields[0],key:'heading',label:'<script>alert(1)</script>',type:'heading',required:false}];
+ const change=vi.fn();render(<CustomFormFields schema={{...schema,columns:5,fields}} values={{yes:false,consent:true}} onChange={change}/>);
+ expect((screen.getByLabelText('Confirmed') as HTMLSelectElement).value).toBe('false');
+ expect((screen.getByLabelText('Consent') as HTMLInputElement).checked).toBe(true);
+ expect(screen.getByText('<script>alert(1)</script>')).toBeTruthy();expect(document.querySelector('script')).toBeNull();
+});

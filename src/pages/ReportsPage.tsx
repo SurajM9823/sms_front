@@ -8,16 +8,18 @@ import {PageHeader} from '../components/ui/PageHeader';
 import {Button} from '../components/ui/Button';
 import {FilterCard,TextField,SelectField,Notice,LiveTable,ServerPagination,ExportActions,filterControlClass} from '../components/WorkspaceUI';
 import {EmployeePerformancePage} from './EmployeePerformancePage';
+import {CustomFormsPage} from './CustomFormsPage';
 
 type FlatRow={id:number;[key:string]:string|number|null};
 interface Totals {customer_registrations:number;inquiries:number;sales_count:number;sales_value:string;projects:number;work:number;site_visits:number;activities:number;followups:number;overdue_work:number;overdue_followups:number;daily_reports:number;field_reports:number;sms?:number;conversion:{won:number;lost:number;rate:string|null};distributions:Record<string,{label:string;count:number}[]>;project_estimates:{currency:string;value:string}[]}
 interface Report extends Directory<FlatRow>{columns:{key:string;label:string}[];date_basis:string;date_bases?:Record<string,string>;summary:Totals;filter_options?:Record<string,{id:string;name:string}[]>;employee_summary?:{employee_id:number;employee:string;tasks:number;visits:number;submitted:number;open:number}[]}
-const sections=[['overview','Overall overview'],['performance','Employee Performance'],['customers','Customers'],['inquiries','Inquiries'],['visits','Customer activities'],['sales','Sales Report'],['projects','Project Report'],['work','Tasks / issues'],['employee-work','Employee Daily Work'],['site-visits','Site Visit Report'],['followups','Follow-ups'],['daily','Employee Daily Report'],['field','Employee Field Report'],['branchwise','Branch-wise Report'],['sms','SMS Report']];
+const sections=[['overview','Overall overview'],['performance','Employee Performance'],['custom-forms','Custom Form Reports'],['customers','Customers'],['inquiries','Inquiries'],['visits','Customer activities'],['sales','Sales Report'],['projects','Project Report'],['work','Tasks / issues'],['employee-work','Employee Daily Work'],['site-visits','Site Visit Report'],['followups','Follow-ups'],['daily','Employee Daily Report'],['field','Employee Field Report'],['branchwise','Branch-wise Report'],['sms','SMS Report']];
 function today(){const date=new Date();return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`}
 const cleanFilters=()=>({from:today().slice(0,8)+'01',to:today(),branch:'all',search:'',status:'',type:'',phase:'',employee:'',category:''});
 
 export function ReportsPage(){
  const {activeSubTab}=useApp();
+ if(activeSubTab==='custom-forms')return <CustomFormsPage reportsOnly/>;
  return activeSubTab==='performance'?<EmployeePerformancePage/>:<OperationalReportsPage/>;
 }
 function OperationalReportsPage(){

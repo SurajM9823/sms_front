@@ -7,7 +7,8 @@ import {RecordSale,SalesHistory} from './components/SalesWorkspace';
 import {get,mutate} from './api/workspace';
 
 vi.mock('./api/workspace',()=>({get:vi.fn(),mutate:vi.fn()}));
-vi.mock('./context/WorkspaceContext',()=>({useWorkspace:()=>({data:{branches:[{id:1,name:'Main',status:'Active'},{id:2,name:'Other',status:'Active'}],employees:[{id:11,name:'First employee',branch_id:1,status:'Active'},{id:12,name:'Second employee',branch_id:1,status:'Active'},{id:13,name:'Other employee',branch_id:2,status:'Active'}]}})}));
+vi.mock('./api/auth',()=>({API_BASE:'/api',csrfToken:vi.fn().mockResolvedValue('csrf-token')}));
+vi.mock('./context/WorkspaceContext',()=>({useWorkspace:()=>({data:{permissions:{manage_employees:true},branches:[{id:1,name:'Main',status:'Active'},{id:2,name:'Other',status:'Active'}],employees:[{id:11,name:'First employee',branch_id:1,status:'Active'},{id:12,name:'Second employee',branch_id:1,status:'Active'},{id:13,name:'Other employee',branch_id:2,status:'Active'}]}})}));
 vi.mock('./context/AppContext',()=>({useApp:()=>({effectiveBranchId:'1'})}));
 const customer={id:41,name:'Customer',mobile:'9800000001',status:'Active',branch:{id:1,name:'Main'}};
 let categories:{id:number;name:string}[];
@@ -15,12 +16,13 @@ beforeEach(()=>{
   vi.clearAllMocks();categories=[{id:1,name:'Tiles'},{id:2,name:'Marble'}];
   vi.mocked(get).mockImplementation(async(path:string)=>{
     if(path==='product-categories')return {results:categories} as any;
-    if(path==='sales')return {results:[{id:1,customer,branch:customer.branch,inquiry:null,employee:null,employees:[{id:11,name:'First employee'},{id:12,name:'Second employee'}],categories:[{id:1,name:'Tiles'},{id:2,name:'Marble'}],reference:'INV-1',date:'2026-12-11',amount:'1000',notes:'',recorded_by:'Owner'}],page:1,page_size:15,count:1,total_pages:1} as any;
+    if(path==='sales')return {results:[{id:1,customer,branch:customer.branch,inquiry:null,employee:null,employees:[{id:11,name:'First employee'},{id:12,name:'Second employee'}],categories:[{id:1,name:'Tiles'},{id:2,name:'Marble'}],items:[],reference:'INV-1',date:'2026-12-11',amount:'1000',notes:'',recorded_by:'Owner',is_voided:false,can_correct:true,can_void:true}],page:1,page_size:15,count:1,total_pages:1} as any;
+    if(path==='sales/1')return {id:1,customer,branch:customer.branch,inquiry:null,employee:null,employees:[{id:11,name:'First employee'},{id:12,name:'Second employee'}],categories:[{id:1,name:'Tiles'},{id:2,name:'Marble'}],items:[],reference:'INV-1',date:'2026-12-11',amount:'1000',notes:'',recorded_by:'Owner',created_at:'2026-12-11T00:00:00Z',is_voided:false,can_correct:true,can_void:true,changes:[]} as any;
     return {results:[],total_pages:1} as any;
   });
-  vi.mocked(mutate).mockImplementation(async(path:string,data:any)=>{if(path==='product-categories'){const option={id:3,name:data.name};categories=[...categories,option];return option}return {id:1} as any});
+  vi.mocked(mutate).mockImplementation(async(path:string,data:any)=>{if(path==='product-categories'){const option={id:3,name:data.name};categories=[...categories,option];return option}if(path==='sales/1/correction')return {id:1,customer,branch:customer.branch,inquiry:null,employee:null,employees:[{id:11,name:'First employee'},{id:12,name:'Second employee'}],categories:[{id:1,name:'Tiles'},{id:2,name:'Marble'}],items:data.items.map((item:any)=>({...item,category_id:item.category,name:categories.find(category=>category.id===item.category)?.name||''})),reference:data.reference,date:data.date,amount:data.amount,notes:data.notes,recorded_by:'Owner',created_at:'2026-12-11T00:00:00Z',is_voided:false,can_correct:true,can_void:true,changes:[]} as any;return {id:1} as any});
 });
-afterEach(cleanup);
+afterEach(()=>{cleanup();vi.unstubAllGlobals()});
 
 async function selectEmployees(label:string){
   fireEvent.click(screen.getByRole('button',{name:label}));
@@ -29,9 +31,9 @@ async function selectEmployees(label:string){
   expect(screen.queryByRole('checkbox',{name:'Other employee'})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Done'}));
 }
-async function selectCategories(){
-  await waitFor(()=>expect((screen.getByRole('button',{name:'Products / categories of interest (optional)'}) as HTMLButtonElement).disabled).toBe(false));
-  fireEvent.click(screen.getByRole('button',{name:'Products / categories of interest (optional)'}));
+async function selectCategories(label='Products / categories of interest (optional)'){
+  await waitFor(()=>expect((screen.getByRole('button',{name:label}) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button',{name:label}));
   fireEvent.click(screen.getByRole('checkbox',{name:'Tiles'}));fireEvent.click(screen.getByRole('checkbox',{name:'Marble'}));
 }
 
@@ -66,14 +68,17 @@ it('retains both sale selections and the request reference across a failed save'
   fireEvent.change(screen.getByLabelText('Related inquiry'),{target:{value:'direct'}});
   fireEvent.change(screen.getByLabelText('External invoice / reference'),{target:{value:'INV-1'}});
   fireEvent.change(screen.getByLabelText('Sale amount NPR'),{target:{value:'1000'}});
-  await selectEmployees('Responsible employees');await selectCategories();fireEvent.click(screen.getByRole('button',{name:'Done'}));
+  await selectEmployees('Responsible employees');await selectCategories('Items / materials');
+  fireEvent.change(screen.getByLabelText('Tiles quantity'),{target:{value:'4.5'}});
+  fireEvent.change(screen.getByLabelText('Tiles unit'),{target:{value:'box'}});
+  fireEvent.click(screen.getByRole('button',{name:'Done'}));
   vi.mocked(mutate).mockRejectedValueOnce(new Error('Please retry'));
   fireEvent.click(screen.getByRole('button',{name:'Save Sale'}));await screen.findByText('Please retry');
   expect(screen.getByRole('button',{name:'Remove Second employee from Responsible employees'})).toBeTruthy();
-  expect(screen.getByRole('button',{name:'Remove Marble from Products / categories of interest (optional)'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Remove Marble from Items / materials'})).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Save Sale'}));await waitFor(()=>expect(saved).toHaveBeenCalled());
   const calls=vi.mocked(mutate).mock.calls.filter(([path])=>path==='sales');
-  expect(calls[0][1]).toMatchObject({employees:[11,12],categories:[1,2]});
+  expect(calls[0][1]).toMatchObject({employees:[11,12],categories:[1,2],items:[{category:1,quantity:'4.5',unit:'box'},{category:2,quantity:'1',unit:''}]});
   expect((calls[0][1] as any).request_id).toBe((calls[1][1] as any).request_id);
 });
 
@@ -83,4 +88,28 @@ it('shows all employees and categories in sale history and details',async()=>{
   expect(screen.getByText('Tiles, Marble')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'View Sale'}));
   expect(screen.getAllByText('Tiles, Marble')).toHaveLength(2);
+});
+
+it('allows managers to make a reasoned sale correction',async()=>{
+  render(<SalesHistory/>);
+  fireEvent.click(await screen.findByRole('button',{name:'View Sale'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Correct Sale'}));
+  fireEvent.change(screen.getByLabelText('Sale amount NPR'),{target:{value:'1250'}});
+  fireEvent.change(screen.getByLabelText('Correction reason'),{target:{value:'Invoice amount corrected'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save correction'}));
+  await waitFor(()=>expect(mutate).toHaveBeenCalledWith('sales/1/correction',expect.objectContaining({amount:'1250',reason:'Invoice amount corrected',items:[{category:1,quantity:'1',unit:''},{category:2,quantity:'1',unit:''}]})));
+});
+
+it('imports a selected sales file and refreshes the sales list',async()=>{
+  const fetchMock=vi.fn().mockResolvedValue({ok:true,json:async()=>({created:1})});
+  vi.stubGlobal('fetch',fetchMock);
+  render(<SalesHistory/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Import Sales'}));
+  fireEvent.change(screen.getByLabelText('Sales import file'),{target:{files:[new File(['csv'],'sales.csv',{type:'text/csv'})]}});
+  fireEvent.click(screen.getAllByRole('button',{name:'Import Sales'}).slice(-1)[0]);
+  await screen.findByText('Imported 1 sale.');
+  expect(fetchMock).toHaveBeenCalledWith('/api/workspace/sales/import/',expect.objectContaining({method:'POST'}));
+  const body=fetchMock.mock.calls[0][1].body as FormData;
+  expect(body.get('branch')).toBe('1');
+  expect(body.get('file')).toBeInstanceOf(File);
 });

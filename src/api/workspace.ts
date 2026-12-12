@@ -22,7 +22,10 @@ export interface ReportRecord {
   id: number; employee_id?: number; employee_name: string; branch_id?: number; branch_name: string; date: string;
   work_completed?: string; work_pending?: string; remarks?: string; customer_or_org?: string;
   location?: string; purpose?: string; work_details?: string; outcome?: string; next_follow_up?: string;
+  source_mode?: 'manual'|'auto'|'selected';revision?:number;linked_sources?:ReportSource[];
+  history?:{id:number;actor:string;reason:string;created_at:string;data:ReportRecord}[];
 }
+export interface ReportSource {key:string;id:number;kind:'work'|'activity';title:string;type:string;customer:string;customer_id:number;mobile:string;project:string;status:string;date:string;date_basis:string;location:string;people:string;discussed:string;notes:string;outcome:string;next_action:string;next_date:string;url:string;files:{id:number;name:string;url:string}[]}
 export type Params = Record<string, string | number>;
 export function url(path: string, query: Params = {}) {
   const search = new URLSearchParams(Object.entries(query).filter(([,v]) => v !== '').map(([k,v]) => [k, String(v)]));

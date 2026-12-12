@@ -2,6 +2,7 @@ import {navigationHref} from '../../navigation';
 import React from 'react';
 import {
   LayoutDashboard,
+  CalendarDays,
   MessageSquareText,
   Users,
   TrendingUp,
@@ -25,11 +26,13 @@ export const NAV_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'sms', label: 'SMS Management', icon: MessageSquareText },
   { id: 'customers', label: 'Customers', icon: Users },
   { id: 'sales', label: 'Sales', icon: TrendingUp },
   { id: 'projects', label: 'Projects', icon: FolderKanban },
   { id: 'documents', label: 'Documents', icon: FolderOpen },
+  { id: 'forms', label: 'Custom Forms', icon: ClipboardList },
   { id: 'work', label: 'Tasks & Site Visits', icon: ClipboardList },
   { id: 'employees', label: 'Employees', icon: UserCheck },
   { id: 'branches', label: 'Branches', icon: Building2 },
