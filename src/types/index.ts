@@ -1,6 +1,8 @@
 export type NavSection =
   | 'profile'
   | 'chat'
+  | 'notifications'
+  | 'documents'
   | 'dashboard'
   | 'sms'
   | 'customers'

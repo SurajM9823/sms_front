@@ -11,6 +11,7 @@ it('round-trips nested tabs and record details',()=>{
  expect(readRoute('/work/123')).toMatchObject({section:'work',workId:123,found:true});
  expect(readRoute('/site-visits')).toMatchObject({section:'siteVisits',found:true});
  expect(readRoute('/sms/schedule')).toMatchObject({section:'sms',subTab:'schedule',found:true});
+ expect(readRoute('/reports/performance?employee=11&view=records&metric=sales_value')).toMatchObject({section:'reports',subTab:'performance',found:true});
  expect(readRoute(navigationHref('customers','sales','41'))).toMatchObject({section:'customers',selectedCustomerId:'41',subTab:'sales',found:true});
 });
 it('handles trailing slashes and rejects unsupported pages and IDs',()=>{

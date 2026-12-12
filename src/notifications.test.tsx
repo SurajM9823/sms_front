@@ -3,6 +3,7 @@ import React from 'react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {NotificationBell} from './components/NotificationBell';
+import {NotificationsPage} from './pages/NotificationsPage';
 import {get,mutate} from './api/workspace';
 
 const toast=vi.fn();
@@ -24,13 +25,17 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();vi.unstubAllGlobals()});
 
-it('loads saved unread notifications, marks read/unread and opens the exact work record',async()=>{
+it('shows a clean preview, marks notifications read/unread and opens the exact work record',async()=>{
  render(<NotificationBell/>);fireEvent.click(screen.getByRole('button',{name:'Alerts and notifications'}));
  await screen.findByText('Work awaiting review: Kitchen');
  expect(screen.getByText('(1 unread)')).toBeTruthy();
+ expect(screen.queryByText(/Server Web Push setup is pending/)).toBeNull();
+ expect(screen.queryByText(/Enable push to finish connecting/)).toBeNull();
+ expect(screen.queryByRole('button',{name:'Send test alert'})).toBeNull();
+ expect(screen.getByRole('button',{name:'View all'})).toBeTruthy();
  fireEvent.click(screen.getByRole('button',{name:'Mark read'}));await screen.findByRole('button',{name:'Mark unread'});
  fireEvent.click(screen.getByRole('button',{name:'Mark unread'}));await screen.findByRole('button',{name:'Mark read'});
- fireEvent.click(screen.getByRole('button',{name:/Work awaiting review: Kitchen/}));
+ fireEvent.click(screen.getByRole('button',{name:/Go view/}));
  await waitFor(()=>expect(window.location.pathname).toBe('/work/4'));
  expect(screen.queryByRole('region',{name:'Notification inbox'})).toBeNull();
 });
@@ -39,11 +44,11 @@ it('subscribes only after permission on a user click and can pause this device',
  render(<NotificationBell/>);fireEvent.click(screen.getByRole('button',{name:'Alerts and notifications'}));await screen.findByText('Work awaiting review: Kitchen');
  expect(Notification.requestPermission).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button',{name:'Enable browser alerts'}));
- await screen.findByText('Browser push enabled on this device.');
+ await screen.findByRole('button',{name:'Pause browser alerts'});
  expect(mutate).toHaveBeenCalledWith('notifications/subscriptions',{subscription:subscription.toJSON()});
  registration.pushManager.getSubscription.mockResolvedValue(subscription);
  fireEvent.click(screen.getByRole('button',{name:'Pause browser alerts'}));
- await screen.findByText('Browser alerts paused on this device.');
+ await screen.findByRole('button',{name:'Enable browser alerts'});
  expect(mutate).toHaveBeenCalledWith('notifications/subscriptions',{endpoint:subscription.endpoint},'DELETE');
  expect(subscription.unsubscribe).toHaveBeenCalledOnce();
 });
@@ -74,4 +79,12 @@ it('shows fetch errors and retries without pretending the inbox is empty',async(
  fireEvent.click(screen.getByRole('button',{name:'Retry'}));
  await screen.findByText('Work awaiting review: Kitchen');
  expect(screen.queryByText('No notifications to show.')).toBeNull();
+});
+
+it('provides a full inbox with a Go view action for the related record',async()=>{
+ render(<NotificationsPage/>);
+ await screen.findByText('Work awaiting review: Kitchen');
+ fireEvent.click(screen.getByRole('button',{name:/Go view/}));
+ await waitFor(()=>expect(window.location.pathname).toBe('/work/4'));
+ expect(mutate).toHaveBeenCalledWith('notifications',{action:'read',id:2});
 });

@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+import React from 'react';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {DocumentsPage} from './pages/DocumentsPage';
+import {get,mutate} from './api/workspace';
+
+vi.mock('./api/workspace', () => ({
+  get: vi.fn(),
+  mutate: vi.fn(),
+  url: (path: string, query: Record<string, string | number> = {}) =>
+    `/api/workspace/${path}/?${new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]))}`,
+}));
+vi.mock('./api/auth', () => ({csrfToken: vi.fn().mockResolvedValue('csrf-token')}));
+
+const catalog = {
+  branches: [{id: 1, name: 'Main', status: 'Active'}],
+  customers: [{id: 10, name: 'Customer One', branch_id: 1}],
+  projects: [{id: 20, name: 'Kitchen', branch_id: 1, customer_id: 10, customer__name: 'Customer One'}],
+};
+const folder = {
+  id: 5, name: 'Kitchen', parent_id: null, branch: {id: 1, name: 'Main'},
+  customer: {id: 10, name: 'Customer One'}, project: {id: 20, name: 'Kitchen'},
+  created_by: 'Owner', created_at: '2026-12-11T00:00:00Z', can_manage: true,
+};
+const listing = {
+  current_folder: null, breadcrumbs: [], folders: [folder], documents: [],
+  count: 0, page: 1, page_size: 30, total_pages: 1,
+  branches: [{id: 1, name: 'Main', status: 'Active'}],
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.history.replaceState(null, '', '/documents');
+  vi.mocked(get).mockImplementation(async (path: string, query?: Record<string, string | number>) => {
+    if (path === 'documents/catalog') return catalog as any;
+    if (path === 'documents' && query?.folder === 5) {
+      return {...listing, current_folder: folder, breadcrumbs: [{id: 5, name: 'Kitchen'}], folders: []} as any;
+    }
+    return listing as any;
+  });
+  vi.mocked(mutate).mockResolvedValue({...folder, id: 8, name: 'New folder'} as any);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+it('opens folders and shows the folder path', async () => {
+  render(<DocumentsPage />);
+  await screen.findByText('Kitchen');
+  fireEvent.click(screen.getByText('Kitchen', {selector: 'span.block'}));
+  await screen.findByRole('button', {name: 'Kitchen'});
+  await waitFor(() => expect(get).toHaveBeenCalledWith('documents', expect.objectContaining({folder: 5})));
+  expect(screen.getByRole('navigation', {name: 'Folder path'})).toBeTruthy();
+});
+
+it('creates a project-linked folder in the selected branch', async () => {
+  render(<DocumentsPage />);
+  await screen.findByText('Kitchen');
+  fireEvent.click(screen.getAllByRole('button', {name: 'New folder'})[0]);
+  fireEvent.change(screen.getByLabelText('Folder name'), {target: {value: 'Quotations'}});
+  fireEvent.change(screen.getByLabelText('Project folder'), {target: {value: '20'}});
+  fireEvent.click(screen.getByRole('button', {name: 'Create'}));
+  await waitFor(() => expect(mutate).toHaveBeenCalledWith('documents', {
+    name: 'Quotations',
+    branch: 1,
+    project: 20,
+  }));
+});

@@ -19,6 +19,8 @@ import { BranchesPage } from './pages/BranchesPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ChatPage } from './pages/ChatPage';
+import { NotificationsPage } from './pages/NotificationsPage';
+import { DocumentsPage } from './pages/DocumentsPage';
 import { ChatProvider } from './context/ChatContext';
 
 const ActivePageRouter: React.FC = () => {
@@ -31,6 +33,10 @@ const ActivePageRouter: React.FC = () => {
       return <ProfilePage />;
     case 'chat':
       return <ChatPage />;
+    case 'notifications':
+      return <NotificationsPage />;
+    case 'documents':
+      return <DocumentsPage />;
     case 'dashboard':
       return <DashboardPage />;
     case 'sms':

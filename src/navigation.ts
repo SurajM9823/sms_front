@@ -2,7 +2,7 @@ import {useSyncExternalStore} from 'react';
 import type {NavSection} from './types';
 
 export const pagePaths: Record<NavSection, string> = {
-  dashboard: '/dashboard', chat: '/chat', customers: '/customers', sales: '/sales',
+  dashboard: '/dashboard', chat: '/chat', notifications: '/notifications', documents: '/documents', customers: '/customers', sales: '/sales',
   projects: '/projects', projectReports: '/project-reports', employees: '/employees',
   branches: '/branches', reports: '/reports', sms: '/sms', profile: '/profile', settings: '/settings',
   work: '/work', siteVisits: '/site-visits',
@@ -12,7 +12,7 @@ const tabs: Partial<Record<NavSection, string[]>> = {
   employees: ['list', 'birthdays', 'daily', 'field'],
   sms: ['campaigns', 'automation', 'history', 'templates', 'gateway', 'schedule'],
   settings: ['gateway', 'roles', 'general'],
-  reports: ['overview', 'customers', 'inquiries', 'visits', 'sales', 'sms', 'daily', 'field', 'branchwise', 'projects', 'work', 'employee-work', 'site-visits', 'followups'],
+  reports: ['overview', 'performance', 'customers', 'inquiries', 'visits', 'sales', 'sms', 'daily', 'field', 'branchwise', 'projects', 'work', 'employee-work', 'site-visits', 'followups'],
 };
 export interface NavigationRoute {
   section: NavSection;

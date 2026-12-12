@@ -60,7 +60,7 @@ export function EmployeesPage() {
   }
   const branches = workspace.data?.branches || [];
   return <div className="space-y-4">
-    <PageHeader title="Employees" description="Employee profiles and login accounts are linked to one branch. Only organization owners can work across branches." />
+    <PageHeader title="Employees" description="Employee profiles and login accounts are linked to one branch. Only organization owners can work across branches." actions={<Button onClick={()=>navigate('reports','performance')}>Performance reports</Button>} />
     <div className="flex flex-wrap gap-2 no-print">{[['list', 'Employee directory'], ['birthdays', 'Birthdays'], ['daily', 'Daily reports'], ['field', 'Field reports']].map(([key, label]) => <Button key={key} size="sm" variant={tab === key ? 'primary' : 'secondary'} onClick={() => {navigate('employees', key); setPage(1);}}>{label}</Button>)}</div>
     <Notice error={workspace.error} />{workspace.error && <Button onClick={() => void workspace.refresh()}>Retry workspace</Button>}
     {(tab === 'daily' || tab === 'field') ? <EmployeeReports key={tab} kind={tab} /> : <>
