@@ -24,6 +24,20 @@ async function submitLogin() {
 }
 
 describe('session authentication', () => {
+  it('toggles login password visibility without clearing its value', async () => {
+    fetchMock.mockResolvedValue(json({error: 'Authentication required.'}, 401));
+    render(<App />);
+    const password = await screen.findByLabelText('Password') as HTMLInputElement;
+    fireEvent.change(password, {target: {value: 'secret-password'}});
+    fireEvent.click(screen.getByRole('button', {name: 'Show password'}));
+    expect(password.type).toBe('text');
+    expect(password.value).toBe('secret-password');
+    expect(screen.getByRole('button', {name: 'Hide password'}).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', {name: 'Hide password'}));
+    expect(password.type).toBe('password');
+    expect(password.value).toBe('secret-password');
+  });
+
   it('does not mount the dashboard before the session is checked, even with a cached demo user', async () => {
     localStorage.setItem('everest_ops_sms_state_v3', JSON.stringify({activeUserId: 'demo-admin', users: [{id: 'demo-admin'}]}));
     let respond!: (response: Response) => void;
