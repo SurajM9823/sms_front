@@ -7,6 +7,8 @@ import {Button} from './ui/Button';
 import {Drawer} from './ui/Drawer';
 import {inputBaseClass, textareaBaseClass} from './ui/FormControls';
 import {localInput, workTypes} from '../pages/WorkPage';
+import {SearchSelect} from './ui/SearchSelect';
+import {SiteLocationPicker} from './SiteLocationPicker';
 
 export function ProjectWorkAssignmentDrawer({project, customer, branch, onClose, onSaved}: {
   project: {id: number; name: string};
@@ -29,6 +31,8 @@ export function ProjectWorkAssignmentDrawer({project, customer, branch, onClose,
   const [employee, setEmployee] = useState(String(defaultEmployee));
   const [dueAt, setDueAt] = useState(() => localInput(new Date(Date.now() + 60 * 60 * 1000)));
   const [location, setLocation] = useState('');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
   const [instructions, setInstructions] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -60,6 +64,8 @@ export function ProjectWorkAssignmentDrawer({project, customer, branch, onClose,
           categories: [],
           due_at: new Date(dueAt).toISOString(),
           location,
+          latitude: latitude || null,
+          longitude: longitude || null,
           instructions,
           request_id: requestId,
         });
@@ -94,18 +100,11 @@ export function ProjectWorkAssignmentDrawer({project, customer, branch, onClose,
             {['High', 'Medium', 'Low'].map(value => <option key={value}>{value}</option>)}
           </select>
         </label>
-        <label className="block text-[12.5px] font-medium text-slate-700">Assigned employee
-          <select aria-label="Assigned employee" required className={inputBaseClass} value={employee} onChange={event => setEmployee(event.target.value)}>
-            <option value="">Select employee</option>
-            {employees.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
+        <SearchSelect label="Assigned employee" required value={employee} onChange={setEmployee} options={employees.map(item => ({id:item.id,name:item.name}))}/>
         <label className="block text-[12.5px] font-medium text-slate-700">Due date and time
           <input required aria-label="Due date and time" type="datetime-local" className={inputBaseClass} value={dueAt} onChange={event => setDueAt(event.target.value)} />
         </label>
-        <label className="block text-[12.5px] font-medium text-slate-700 sm:col-span-2">Site location
-          <input maxLength={500} aria-label="Site location" className={inputBaseClass} value={location} onChange={event => setLocation(event.target.value)} />
-        </label>
+        <SiteLocationPicker value={{location,latitude,longitude}} onChange={value => {setLocation(value.location);setLatitude(value.latitude);setLongitude(value.longitude)}}/>
         <label className="block text-[12.5px] font-medium text-slate-700 sm:col-span-2">Instructions / issue description
           <textarea maxLength={4000} rows={3} className={textareaBaseClass} value={instructions} onChange={event => setInstructions(event.target.value)} />
         </label>

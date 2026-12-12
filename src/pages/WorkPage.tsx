@@ -55,7 +55,7 @@ export function WorkPage() {
   },[route.workId]);
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [createFiles,setCreateFiles]=useState<File[]>([]),[createdWorkId,setCreatedWorkId]=useState<number|null>(null);
-  const [customers,setCustomers]=useState<{id:number;name:string;mobile:string}[]>([]),[projects,setProjects]=useState<{id:number;name:string;branch:{id:number};customer:{id:number;name:string;mobile:string};site_address?:string;inquiry_id?:number}[]>([]),[inquiries,setInquiries]=useState<{id:number;requirements:string;branch:{id:number};customer_id:number;customer_name:string;customer_mobile:string}[]>([]);
+  const [customers,setCustomers]=useState<{id:number;name:string;mobile:string}[]>([]),[projects,setProjects]=useState<{id:number;name:string;branch:{id:number};customer:{id:number;name:string;mobile:string};site_address?:string;inquiry_id?:number;assigned_employee?:{id:number}}[]>([]),[inquiries,setInquiries]=useState<{id:number;requirements:string;branch:{id:number};customer_id:number;customer_name:string;customer_mobile:string;customer_site_address?:string;assigned_employee?:{id:number}}[]>([]);
   const empty={title:'',work_type:'Site visit',priority:'Medium',customer:'',inquiry:'',project:'',branch:'',assigned_employee:'',due_at:'',location:'',latitude:'',longitude:'',instructions:''};
   const [draft,setDraft]=useState(empty),[requestId,setRequestId]=useState('');
   const [team,setTeam]=useState<number[]>([]),[categories,setCategories]=useState<number[]>([]),[categoryBusy,setCategoryBusy]=useState(false);
@@ -73,6 +73,20 @@ export function WorkPage() {
     }
     load().catch(e=>{if(!controller.signal.aborted)setError(e.message)});return()=>controller.abort();
   },[open,draft.branch,draft.customer]);
+  useEffect(()=>{
+    if(!open||!draft.project)return;
+    const selected=projects.find(project=>String(project.id)===draft.project);
+    if(!selected)return;
+    setCustomers(current=>current.some(customer=>customer.id===selected.customer.id)?current:[selected.customer,...current]);
+    setDraft(current=>current.project!==String(selected.id)?current:{...current,customer:String(selected.customer.id),inquiry:current.inquiry||String(selected.inquiry_id||''),location:current.location||selected.site_address||''});
+  },[open,draft.project,projects]);
+  useEffect(()=>{
+    if(!open||!draft.inquiry)return;
+    const selected=inquiries.find(inquiry=>String(inquiry.id)===draft.inquiry);
+    if(!selected)return;
+    setCustomers(current=>current.some(customer=>customer.id===selected.customer_id)?current:[{id:selected.customer_id,name:selected.customer_name,mobile:selected.customer_mobile},...current]);
+    setDraft(current=>current.inquiry!==String(selected.id)?current:{...current,customer:String(selected.customer_id),project:current.customer&&current.customer!==String(selected.customer_id)?'':current.project,location:current.location||selected.customer_site_address||''});
+  },[open,draft.inquiry,inquiries]);
   const filter=(key:string,value:string)=>{setFilters(x=>({...x,[key]:value}));setPage(1)};
   function add(){
     const branch=params.get('branch')||String(workspace.data?.branches.find(b=>b.status!=='Inactive')?.id||'');
@@ -85,7 +99,7 @@ export function WorkPage() {
     try {let workId=createdWorkId;if(!workId){const record=await mutate<WorkRecord>('work',{...draft,due_at:new Date(draft.due_at).toISOString(),customer:draft.customer?Number(draft.customer):null,branch:Number(draft.branch),project:draft.project?Number(draft.project):null,inquiry:draft.inquiry?Number(draft.inquiry):null,latitude:draft.latitude||null,longitude:draft.longitude||null,assigned_employee:Number(draft.assigned_employee),assigned_employees:[...new Set([...team,Number(draft.assigned_employee)])],categories,request_id:requestId});workId=record.id;setCreatedWorkId(record.id)}if(createFiles.length)await uploadWorkAttachments(workId,createFiles);setOpen(false);visitUrl(`/work/${workId}`)}catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   if(route.workId)return <WorkDetail id={route.workId}/>;
-  return <div className="space-y-4"><PageHeader title="Tasks & site visits" description="Assign visits, resolve project issues, submit outcomes and review work." actions={<Button variant="primary" onClick={add}>Add work / site visit</Button>}/>
+  return <div className="space-y-4"><PageHeader title="Tasks & site visits" description="Assign internal work, visits and project tasks, then submit outcomes for review." actions={<Button variant="primary" onClick={add}>Add work / site visit</Button>}/>
     <FilterCard summary={<span><strong className="font-semibold text-[#0F172A]">Total Tasks:</strong> {directory.data.count}</span>}>
       <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
         <span className="whitespace-nowrap font-medium text-slate-600">Search work:</span>
@@ -137,8 +151,8 @@ export function WorkPage() {
       <Choice label="Work type" required value={draft.work_type} onChange={v=>setDraft({...draft,work_type:v})} options={choices(workTypes)}/>
       <SearchSelect label="Customer (optional)" value={draft.customer} onChange={v=>setDraft(current=>({...current,customer:v,project:'',inquiry:''}))} options={customers.map(c=>({id:c.id,name:c.name,detail:c.mobile}))}/>
       <Choice label="Branch" required value={draft.branch} onChange={v=>{setDraft({...draft,branch:v,assigned_employee:'',project:'',inquiry:''});setTeam([])}} options={workspace.data?.branches.filter(b=>b.status!=='Inactive')||[]}/>
-      <SearchSelect label="Project (optional)" value={draft.project} onChange={v=>{const selected=projects.find(p=>String(p.id)===v);if(selected)setCustomers(current=>current.some(c=>c.id===selected.customer.id)?current:[selected.customer,...current]);setDraft(current=>({...current,project:v,customer:selected?String(selected.customer.id):current.customer,inquiry:selected?.inquiry_id?String(selected.inquiry_id):current.inquiry,location:selected?.site_address||current.location,latitude:'',longitude:''}))}} options={projects.filter(p=>String(p.branch.id)===draft.branch&&(!draft.customer||String(p.customer.id)===draft.customer)).map(p=>({id:p.id,name:p.name,detail:p.customer.name}))}/>
-      <SearchSelect label="Inquiry (optional)" value={draft.inquiry} onChange={v=>{const selected=inquiries.find(i=>String(i.id)===v);if(selected)setCustomers(current=>current.some(c=>c.id===selected.customer_id)?current:[{id:selected.customer_id,name:selected.customer_name,mobile:selected.customer_mobile},...current]);setDraft(current=>({...current,inquiry:v,customer:selected?String(selected.customer_id):current.customer}))}} options={inquiries.filter(i=>String(i.branch.id)===draft.branch&&(!draft.customer||String(i.customer_id)===draft.customer)).map(i=>({id:i.id,name:`#${i.id} ${i.requirements}`,detail:`${i.customer_name} · ${i.customer_mobile}`}))}/>
+      <SearchSelect label="Project (optional)" value={draft.project} onChange={v=>{const selected=projects.find(p=>String(p.id)===v);const lead=workspace.data?.employees.find(e=>e.id===selected?.assigned_employee?.id&&String(e.branch_id)===draft.branch&&e.status==='Active'&&(workspace.data?.permissions.manage_employees||e.user_id===user?.id));if(selected)setCustomers(current=>current.some(c=>c.id===selected.customer.id)?current:[selected.customer,...current]);setDraft(current=>({...current,project:v,customer:selected?String(selected.customer.id):current.customer,inquiry:selected?.inquiry_id?String(selected.inquiry_id):current.inquiry,assigned_employee:lead?String(lead.id):current.assigned_employee,location:selected?.site_address||current.location,latitude:'',longitude:''}))}} options={projects.filter(p=>String(p.branch.id)===draft.branch&&(!draft.customer||String(p.customer.id)===draft.customer)).map(p=>({id:p.id,name:p.name,detail:p.customer.name}))}/>
+      <SearchSelect label="Inquiry (optional)" value={draft.inquiry} onChange={v=>{const selected=inquiries.find(i=>String(i.id)===v);const lead=workspace.data?.employees.find(e=>e.id===selected?.assigned_employee?.id&&String(e.branch_id)===draft.branch&&e.status==='Active'&&(workspace.data?.permissions.manage_employees||e.user_id===user?.id));if(selected)setCustomers(current=>current.some(c=>c.id===selected.customer_id)?current:[{id:selected.customer_id,name:selected.customer_name,mobile:selected.customer_mobile},...current]);setDraft(current=>({...current,inquiry:v,customer:selected?String(selected.customer_id):current.customer,project:selected&&current.customer&&String(selected.customer_id)!==current.customer?'':current.project,assigned_employee:lead?String(lead.id):current.assigned_employee,location:selected?.customer_site_address||current.location,latitude:'',longitude:''}))}} options={inquiries.filter(i=>String(i.branch.id)===draft.branch&&(!draft.customer||String(i.customer_id)===draft.customer)).map(i=>({id:i.id,name:`#${i.id} ${i.requirements}`,detail:`${i.customer_name} · ${i.customer_mobile}`}))}/>
       <SearchSelect label="Lead employee" required value={draft.assigned_employee} onChange={v=>setDraft({...draft,assigned_employee:v})} options={workspace.data?.employees.filter(e=>String(e.branch_id)===draft.branch&&e.status==='Active'&&(workspace.data?.permissions.manage_employees||e.user_id===user?.id)).map(e=>({id:e.id,name:e.name}))||[]}/>
       <MultiSelect label="Additional employees" value={team} onChange={setTeam} options={workspace.data?.employees.filter(e=>String(e.branch_id)===draft.branch&&e.status==='Active'&&(workspace.data?.permissions.manage_employees||e.user_id===user?.id))||[]}/>
       <ProductCategorySelect value={categories} onChange={setCategories} onBusyChange={setCategoryBusy}/>

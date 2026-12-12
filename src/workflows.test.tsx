@@ -23,7 +23,7 @@ beforeEach(()=>{
     if(path==='work/7')return {...work} as any;
     if(path==='work')return directory([work]) as any;
     if(path==='customers')return directory([work.customer]) as any;
-    if(path==='projects')return directory([{id:4,name:'Kitchen',branch:{id:1}}]) as any;
+    if(path==='projects')return directory([{id:4,name:'Kitchen',branch:{id:1},customer:work.customer,site_address:'Site A',inquiry_id:null}]) as any;
     if(path==='inquiries')return directory([]) as any;
     if(path==='sms/rules')return {results:[rule],placeholders:['customer','organization'],timezone:'Asia/Kathmandu'} as any;
     if(path==='sms/policy')return {quiet_hours_enabled:true,quiet_start_hour:20,quiet_end_hour:8,timezone:'Asia/Kathmandu'} as any;
@@ -51,13 +51,27 @@ it('creates a linked project issue and opens its detail URL',async()=>{
   render(<WorkPage/>);fireEvent.click(screen.getByRole('button',{name:'Add work / site visit'}));
   fireEvent.change(screen.getByLabelText('Title / issue'),{target:{value:'Correct floor measurements'}});
   fireEvent.change(screen.getByLabelText('Work type',{selector:'select[required]'}),{target:{value:'Project issue'}});
-  await screen.findByRole('option',{name:/Customer One/});fireEvent.change(screen.getByLabelText('Customer'),{target:{value:'3'}});
-  await screen.findByRole('option',{name:'Kitchen'});fireEvent.change(screen.getByLabelText('Project'),{target:{value:'4'}});
-  fireEvent.change(screen.getByLabelText('Assigned employee'),{target:{value:'9'}});
+  fireEvent.focus(screen.getByLabelText('Customer (optional)'));
+  fireEvent.click(await screen.findByRole('option',{name:/Customer One/}));
+  fireEvent.focus(screen.getByLabelText('Project (optional)'));
+  fireEvent.click(await screen.findByRole('option',{name:/Kitchen/}));
+  fireEvent.focus(screen.getByLabelText('Lead employee'));
+  fireEvent.click(await within(await screen.findByRole('listbox',{name:'Lead employee options'})).findByRole('option',{name:'First engineer'}));
   fireEvent.click(screen.getByRole('button',{name:'Save work'}));
   await screen.findByRole('heading',{name:'Measure kitchen'});
   expect(window.location.pathname).toBe('/work/7');
   expect(mutate).toHaveBeenCalledWith('work',expect.objectContaining({title:'Correct floor measurements',work_type:'Project issue',project:4,customer:3,assigned_employee:9,request_id:expect.any(String)}));
+});
+
+it('creates an internal office task without a customer or project',async()=>{
+  render(<WorkPage/>);fireEvent.click(screen.getByRole('button',{name:'Add work / site visit'}));
+  fireEvent.change(screen.getByLabelText('Title / issue'),{target:{value:'Arrange archive files'}});
+  fireEvent.change(screen.getByLabelText('Work type',{selector:'select[required]'}),{target:{value:'Office task'}});
+  fireEvent.focus(screen.getByLabelText('Lead employee'));
+  fireEvent.click(await within(await screen.findByRole('listbox',{name:'Lead employee options'})).findByRole('option',{name:'First engineer'}));
+  fireEvent.click(screen.getByRole('button',{name:'Save work'}));
+  await screen.findByRole('heading',{name:'Measure kitchen'});
+  expect(mutate).toHaveBeenCalledWith('work',expect.objectContaining({title:'Arrange archive files',work_type:'Office task',customer:null,project:null,assigned_employee:9}));
 });
 
 it('reassigns work with a required reason and preserves history',async()=>{

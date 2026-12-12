@@ -65,6 +65,19 @@ it('schedules a customer follow-up from the calendar', async () => {
   })));
 });
 
+it('schedules an internal office task without customer or project', async () => {
+  render(<CalendarPage />);
+  fireEvent.click(await screen.findByRole('button', {name: 'Schedule'}));
+  fireEvent.change(screen.getByLabelText('Title'), {target: {value: 'Arrange archive files'}});
+  fireEvent.change(screen.getByLabelText('Scheduled activity'), {target: {value: 'Office task'}});
+  fireEvent.change(screen.getByLabelText('Starts'), {target: {value: '2026-12-13T10:00'}});
+  fireEvent.click(screen.getByRole('button', {name: 'Save schedule'}));
+  await waitFor(() => expect(mutate).toHaveBeenCalledWith('work', expect.objectContaining({
+    title: 'Arrange archive files', work_type: 'Office task', customer: null,
+    project: null, assigned_employee: 3, branch: 1,
+  })));
+});
+
 it('fills linked customer, inquiry, employee and map location from a selected project', async () => {
   render(<CalendarPage />);
   fireEvent.click(await screen.findByRole('button', {name: 'Schedule'}));
@@ -76,7 +89,7 @@ it('fills linked customer, inquiry, employee and map location from a selected pr
   expect((screen.getByLabelText('Site location') as HTMLInputElement).value).toBe('Main street');
 
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-    ok: true, json: async () => [{display_name: 'Market Road', lat: '27.7000', lon: '85.3000'}],
+    ok: true, json: async () => [{display_name: 'Market Road', lat: '27.700012345678', lon: '85.3000'}],
   }));
   fireEvent.click(screen.getByRole('button', {name: 'Choose site location on map'}));
   fireEvent.change(screen.getByLabelText('Search map area'),{target:{value:'Market'}});
@@ -90,6 +103,6 @@ it('fills linked customer, inquiry, employee and map location from a selected pr
 
   await waitFor(() => expect(mutate).toHaveBeenCalledWith('work', expect.objectContaining({
     customer: 7, branch: 1, inquiry: 15, project: 22, assigned_employee: 3,
-    location: 'Market Road', latitude: '27.7000', longitude: '85.3000',
+    location: 'Market Road', latitude: '27.700012', longitude: '85.3000',
   })));
 },10000);

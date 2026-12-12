@@ -54,8 +54,21 @@ export function SiteLocationPicker({value, onChange, disabled = false}: {
   }
 
   function choose(result: SearchResult) {
-    setSelected(result);
-    onChange({location: result.display_name, latitude: result.lat, longitude: result.lon});
+    const latitude = Number(result.lat);
+    const longitude = Number(result.lon);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      setError('The selected map result has invalid coordinates. Choose another result.');
+      return;
+    }
+    const limitPrecision = (raw: string, value: number) =>
+      (raw.match(/\.(\d+)/)?.[1]?.length || 0) > 6 ? value.toFixed(6) : raw;
+    const selected = {
+      ...result,
+      lat: limitPrecision(result.lat, latitude),
+      lon: limitPrecision(result.lon, longitude),
+    };
+    setSelected(selected);
+    onChange({location: result.display_name, latitude: selected.lat, longitude: selected.lon});
   }
 
   const latitude = Number(selected?.lat);
