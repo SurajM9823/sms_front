@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
-import {fireEvent, render, screen, waitFor} from '@testing-library/react';
-import {beforeEach, expect, it, vi} from 'vitest';
+import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {CalendarPage} from './pages/CalendarPage';
 import {get, mutate} from './api/workspace';
 
@@ -16,11 +16,31 @@ vi.mock('./context/WorkspaceContext', () => ({
   }}),
 }));
 
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(get).mockImplementation(async path => {
-    if (path === 'customers') return {results: [{id: 7, name: 'Sita', mobile: '9800000000'}], total_pages: 1} as never;
-    if (path === 'inquiries') return {results: [{id: 15, requirements: 'Kitchen tiles', status: 'New Inquiry', branch: {id: 1, name: 'Main'}}], total_pages: 1} as never;
+    if (path === 'customers') return {results: [{
+      id: 7, name: 'Sita', mobile: '9800000000', branch: {id: 1, name: 'Main'},
+      address: 'Main street', delivery_address: 'Main street',
+    }], total_pages: 1} as never;
+    if (path === 'projects') return {results: [{
+      id: 22, name: 'Kitchen renovation', customer: {id: 7, name: 'Sita', mobile: '9800000000'},
+      branch: {id: 1, name: 'Main'}, assigned_employee: {id: 3, name: 'Sam Engineer'},
+      inquiry_id: 15, inquiry: {id: 15, status: 'New Inquiry'}, site_address: 'Main street',
+      status: 'Active',
+    }], total_pages: 1} as never;
+    if (path === 'inquiries') return {results: [{
+      id: 15, requirements: 'Kitchen tiles', status: 'New Inquiry',
+      branch: {id: 1, name: 'Main'}, customer_id: 7, customer_name: 'Sita',
+      customer_mobile: '9800000000', customer_site_address: 'Main street',
+      assigned_employee: {id: 3, name: 'Sam Engineer'}, projects: [],
+    }], total_pages: 1} as never;
     if (path === 'calendar') return {events: []} as never;
     return {results: [], total_pages: 1} as never;
   });
@@ -31,14 +51,44 @@ it('schedules a customer follow-up from the calendar', async () => {
   render(<CalendarPage />);
   fireEvent.click(await screen.findByRole('button', {name: 'Schedule'}));
   fireEvent.change(screen.getByLabelText('Schedule type'), {target: {value: 'follow-up'}});
-  fireEvent.change(screen.getByLabelText('Customer'), {target: {value: '7'}});
-  await screen.findByRole('option', {name: /Kitchen tiles/});
-  fireEvent.change(screen.getByLabelText('Inquiry'), {target: {value: '15'}});
+  fireEvent.change(screen.getByLabelText('Inquiry'), {target: {value: 'Kitchen'}});
+  fireEvent.click(await screen.findByRole('option', {name: /Kitchen tiles/}));
+  expect((screen.getByLabelText('Customer') as HTMLInputElement).value).toBe('Sita');
   fireEvent.change(screen.getByLabelText('Date and time'), {target: {value: '2026-12-13T10:00'}});
   fireEvent.click(screen.getByRole('button', {name: 'Save schedule'}));
 
   await waitFor(() => expect(mutate).toHaveBeenCalledWith('follow-ups', expect.objectContaining({
-    inquiry: 15, action: 'Call', assigned_employee: null,
+    inquiry: 15, action: 'Call', assigned_employee: 3,
     due_at: new Date('2026-12-13T10:00').toISOString(),
+  })));
+});
+
+it('fills linked customer, inquiry, employee and map location from a selected project', async () => {
+  render(<CalendarPage />);
+  fireEvent.click(await screen.findByRole('button', {name: 'Schedule'}));
+  fireEvent.change(screen.getByLabelText('Project (optional)'), {target: {value: 'Kitchen'}});
+  fireEvent.click(await screen.findByRole('option', {name: /Kitchen renovation/}));
+
+  expect((screen.getByLabelText('Customer') as HTMLInputElement).value).toBe('Sita');
+  expect((screen.getByLabelText('Related inquiry (optional)') as HTMLInputElement).value)
+    .toBe('#15 · Linked inquiry for Kitchen renovation');
+  expect((screen.getByLabelText('Responsible employee') as HTMLInputElement).value).toBe('Sam Engineer');
+  expect((screen.getByLabelText('Site location') as HTMLInputElement).value).toBe('Main street');
+
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: true, json: async () => [{display_name: 'Market Road', lat: '27.7000', lon: '85.3000'}],
+  }));
+  fireEvent.click(screen.getByRole('button', {name: 'Choose site location on map'}));
+  fireEvent.click(screen.getByRole('button', {name: 'Search map'}));
+  fireEvent.click(await screen.findByRole('button', {name: /Market Road/}));
+
+  fireEvent.change(screen.getByLabelText('Title'), {target: {value: 'Kitchen site visit'}});
+  fireEvent.change(screen.getByLabelText('Work type'), {target: {value: 'Project issue'}});
+  fireEvent.change(screen.getByLabelText('Date and time'), {target: {value: '2026-12-13T10:00'}});
+  fireEvent.click(screen.getByRole('button', {name: 'Save schedule'}));
+
+  await waitFor(() => expect(mutate).toHaveBeenCalledWith('work', expect.objectContaining({
+    customer: 7, branch: 1, inquiry: 15, project: 22, assigned_employee: 3,
+    location: 'Market Road', latitude: '27.7000', longitude: '85.3000',
   })));
 });

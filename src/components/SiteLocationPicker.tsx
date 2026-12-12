@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {MapPin, Search} from 'lucide-react';
 import {inputBaseClass} from './ui/FormControls';
 
@@ -25,6 +25,12 @@ export function SiteLocationPicker({value, onChange, disabled = false}: {
   const [selected, setSelected] = useState<SearchResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setSelected(value.latitude && value.longitude
+      ? {display_name: value.location, lat: value.latitude, lon: value.longitude}
+      : null);
+  }, [value.location, value.latitude, value.longitude]);
 
   async function search() {
     const searchText = query.trim();
