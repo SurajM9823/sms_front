@@ -10,7 +10,7 @@ vi.mock('./api/workspace',()=>({get:vi.fn(),mutate:vi.fn(),exportRecords:vi.fn()
 vi.mock('./context/WorkspaceContext',()=>({useWorkspace:()=>({data:{permissions:{manage_branches:true,manage_employees:true},branches:[{id:1,name:'Main',status:'Active'}]}})}));
 let form:FormRecord,schema:FormSchema,failSave:boolean;
 const directory=(results:any[])=>({results,count:results.length,page:1,page_size:15,total_pages:1});
-function report(){return {...directory([{id:7,created_at:'2026-12-12T10:00:00Z',created_by:'Employee',branch:'Main',target:'',budget:'10.50',tags:'Tiles'}]),schema:form.schema,version:9,version_number:1,versions:[{id:9,number:1}],can_configure:true,report_revision:0,columns:[{key:'created_at',label:'Submitted'},{key:'budget',label:'Budget'},{key:'tags',label:'Products'}]}}
+function report(){return {...directory([{id:7,created_at:'2026-12-12T10:00:00Z',created_by:'Employee',branch:'Main',target:'',budget:'10.50',tags:'Tiles'}]),schema:form.schema,version:9,version_number:1,versions:[{id:9,number:1}],can_configure:true,report_revision:0,authors:[{id:12,name:'Employee'}],summary:{total_submissions:1,matching_submissions:1},columns:[{key:'created_at',label:'Submitted'},{key:'budget',label:'Budget'},{key:'tags',label:'Products'}]}}
 beforeEach(()=>{
  vi.clearAllMocks();failSave=false;window.history.replaceState(null,'','/forms');
  schema={name:'Site inspection',target:'general',columns:4,fields:[{key:'budget',label:'Budget',type:'currency',span:1,required:true,report_column:true,filterable:true,sortable:true,new_row:false,max_length:500},{key:'tags',label:'Products',type:'multiselect',span:2,required:false,report_column:true,filterable:true,sortable:false,new_row:false,options:[{value:'tiles',label:'Tiles'},{value:'marble',label:'Marble'}]}]};
@@ -32,6 +32,62 @@ beforeEach(()=>{
  vi.mocked(exportRecords).mockResolvedValue(undefined);
 });
 afterEach(cleanup);
+
+it('shows compact table summaries and applies submitter and configured selection filters to exports',async()=>{
+ window.history.replaceState(null,'','/forms/1/report');render(<CustomFormsPage/>);
+ await screen.findByRole('cell',{name:'10.50'});
+ expect(screen.getByText('Matching entries:')).toBeTruthy();
+ expect(screen.getByText('Version entries:')).toBeTruthy();
+ fireEvent.change(screen.getByLabelText('Submitted by'),{target:{value:'12'}});
+ fireEvent.click(screen.getByRole('button',{name:'Add field filter'}));
+ fireEvent.change(screen.getByLabelText('Filter field 1'),{target:{value:'tags'}});
+ fireEvent.change(screen.getByLabelText('Filter value 1'),{target:{value:'tiles'}});
+ fireEvent.click(screen.getByRole('button',{name:'Apply filters'}));
+ await waitFor(()=>expect(get).toHaveBeenCalledWith('custom-forms/1/report',expect.objectContaining({author:'12',filters:JSON.stringify([{key:'tags',op:'eq',value:'tiles'}])}),expect.any(AbortSignal)));
+ fireEvent.click(screen.getByRole('button',{name:'CSV'}));
+ await waitFor(()=>expect(exportRecords).toHaveBeenCalledWith('custom-forms/1/report',expect.objectContaining({author:'12',filters:JSON.stringify([{key:'tags',op:'eq',value:'tiles'}])}),'csv'));
+ fireEvent.click(screen.getByRole('button',{name:'Clear filters'}));
+ await waitFor(()=>expect((screen.getByLabelText('Submitted by') as HTMLSelectElement).value).toBe('all'));
+ expect(new URLSearchParams(window.location.search).get('version')).toBe('9');
+});
+
+it('opens published forms directly from the designer and returns to their report',async()=>{
+ window.history.replaceState(null,'','/forms/1/design');render(<CustomFormsPage/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Fill form'}));
+ expect(window.location.pathname).toBe('/forms/1/new');
+ fireEvent.click(await screen.findByRole('button',{name:'View report'}));
+ await screen.findByRole('cell',{name:'10.50'});
+ expect(window.location.pathname).toBe('/forms/1/report');
+});
+
+it('provides a ready-to-fill directory and preserves linked record context',async()=>{
+ window.history.replaceState(null,'','/forms?target=project&record=42&branch=1');
+ form.target='project';render(<CustomFormsPage/>);
+ fireEvent.click(screen.getByRole('button',{name:'Ready to fill'}));
+ await waitFor(()=>expect(get).toHaveBeenCalledWith('custom-forms',expect.objectContaining({available:'true',target:'project'}),expect.any(AbortSignal)));
+ fireEvent.click(await screen.findByRole('button',{name:'Fill form'}));
+ expect(window.location.pathname).toBe('/forms/1/new');
+ expect(new URLSearchParams(window.location.search).get('record')).toBe('42');
+ expect(new URLSearchParams(window.location.search).get('branch')).toBe('1');
+});
+
+it('explains why draft forms cannot accept entries',async()=>{
+ form.published_version=null;form.schema=null;
+ render(<CustomFormsPage/>);
+ await screen.findByText('Publish to enable entries');
+ expect(screen.queryByRole('button',{name:'Fill form'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'View report'})).toBeNull();
+ expect(screen.getByRole('button',{name:'Design'})).toBeTruthy();
+});
+
+it('lets employees fill published forms without displaying design actions',async()=>{
+ form.can_design=false;
+ vi.mocked(get).mockImplementation(async path=>path==='custom-forms'?{...directory([form]),can_design:false} as any:form as any);
+ render(<CustomFormsPage/>);
+ await screen.findByRole('button',{name:'Fill form'});
+ expect(screen.queryByRole('button',{name:'Design'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Add form'})).toBeNull();
+});
 
 it('uses the standard form directory with working design, fill and report actions',async()=>{
  render(<CustomFormsPage/>);await screen.findByRole('cell',{name:'Site inspection'});

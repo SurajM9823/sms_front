@@ -47,6 +47,18 @@ beforeEach(() => { window.history.replaceState(null, '', '/');
     if (url.pathname === '/api/auth/me/') return json({user});
     if (url.pathname === '/api/auth/csrf/') return json({csrfToken: 'token'});
     if (url.pathname === '/api/workspace/bootstrap/') return json(workspace);
+    if (url.pathname === '/api/workspace/calendar/events/') return json({results:[],count:0,truncated:false,timezone:'Asia/Kathmandu'});
+    if (url.pathname === '/api/workspace/dashboard/') {
+      const section=url.searchParams.get('section');
+      if(section==='overview') return overviewFails?json({error:'Unable to load dashboard.'},503):json({scope:'Organization',departments:[],cards:[{key:'new_customers',label:'New customers',value:3,previous:1,change:'200.0'},{key:'sales',label:'Recorded sales · NPR',value:'15000.50',previous:'10000.00',change:'50.0'}]});
+      if(section==='sales')return json({total:'15000.50',count:2,trend:[],branches:[],categories:[]});
+      if(section==='crm')return json({stages:[],sources:[],conversion:{won:overviewHasFinalized?2:0,lost:overviewHasFinalized?1:0,rate:overviewHasFinalized?'66.7':null},followups:{statuses:[],outcomes:[],completion_rate:null,rescheduled:0}});
+      if(section==='projects')return json({health:[],attention:[],health_truncated:false});
+      if(section==='operations')return json({today:'2026-12-12',counts:{'Overdue tasks':1},alerts:[],missing:[]});
+      if(section==='customers')return json({recent:[],active:[],repeat_customers:0,multiple_inquiries:0,lost_opportunities:0});
+      if(section==='communications')return json({sms_available:false});
+      return json({...directory([],url),columns:[]});
+    }
     if (url.pathname === '/api/workspace/crm/overview/') return overviewFails ? json({error: 'Unable to load the CRM overview. Please retry.'}, 503) : json({
       period: {from: url.searchParams.get('from'), to: url.searchParams.get('to')}, branch: null, generated_at: '2026-12-09T00:00:00Z',
       customers_registered: 3, inquiries_registered: 5, stages: [{stage: 'Won', count: overviewHasFinalized ? 2 : 0}, {stage: 'Lost', count: overviewHasFinalized ? 1 : 0}, {stage: 'Contacted', count: 2}],
@@ -739,43 +751,38 @@ describe('live CRM overview', () => {
   it('shows saved summary values and separates finalized conversion from pending work', async () => {
     render(<App />);
     await screen.findByText('66.7%');
-    expect(within(screen.getByRole('button', {name: /New customer registrations/})).getByText('3')).toBeTruthy();
-    expect(within(screen.getByRole('button', {name: /Recorded sales value/})).getByText('NPR 15000.50')).toBeTruthy();
-    expect(screen.getByRole('button', {name: 'Pending work: 4'})).toBeTruthy();
-    expect(screen.getByRole('button', {name: 'Overdue work: 1'})).toBeTruthy();
-    expect(screen.getByText(/Outstanding follow-ups now/)).toBeTruthy();
+    expect(within(screen.getByRole('button', {name: /New customers/})).getByText('3')).toBeTruthy();
+    expect(within(screen.getByRole('button', {name: /Recorded sales · NPR/})).getByText('15000.50')).toBeTruthy();
+    expect(screen.getByRole('button', {name: /Overdue tasks\s*1/})).toBeTruthy();
+    expect(screen.getByLabelText('Dashboard calendar')).toBeTruthy();
     expect(screen.queryByText('Sent (Demo)')).toBeNull();
   });
   it('filters the overview and opens overdue work directly', async () => {
     render(<App />);
     await screen.findByText('66.7%');
-    fireEvent.change(screen.getByLabelText('CRM branch'), {target: {value: '2'}});
-    fireEvent.change(screen.getByLabelText('Overview from'), {target: {value: '2026-01-01'}});
-    await waitFor(() => expect(requests.some(request => request.url.pathname === '/api/workspace/crm/overview/' && request.url.searchParams.get('branch') === '2' && request.url.searchParams.get('from') === '2026-01-01')).toBe(true));
-    fireEvent.click(await screen.findByRole('button', {name: 'Overdue work: 1'}));
-    await screen.findByRole('heading', {name: 'Customers'});
-    await waitFor(() => expect(requests.some(request => request.url.pathname === '/api/workspace/follow-ups/' && request.url.searchParams.get('status') === 'Overdue')).toBe(true));
-    expect((screen.getByLabelText('Follow-up status') as HTMLSelectElement).value).toBe('Overdue');
+    fireEvent.change(screen.getByLabelText('Dashboard branch'), {target: {value: '2'}});
+    fireEvent.change(screen.getByLabelText('From date'), {target: {value: '2026-01-01'}});
+    await waitFor(() => expect(requests.some(request => request.url.pathname === '/api/workspace/dashboard/' && request.url.searchParams.get('branch') === '2' && request.url.searchParams.get('from') === '2026-01-01')).toBe(true));
+    fireEvent.click(await screen.findByRole('button', {name: /Overdue tasks\s*1/}));
+    await screen.findByRole('heading', {name: 'Dashboard records'});
+    await waitFor(() => expect(requests.some(request => request.url.searchParams.get('metric') === 'overdue_tasks'&&request.url.searchParams.get('branch')==='2')).toBe(true));
   });
   it('shows N/A when there are no finalized inquiries', async () => {
     overviewHasFinalized = false;
     render(<App />);
-    await screen.findByText('N/A');
+    await screen.findByText('Unavailable');
     expect(screen.queryByText('0.0%')).toBeNull();
   });
   it('clears stale figures on failure and recovers with retry', async () => {
     render(<App />);
     await screen.findByText('66.7%');
     overviewFails = true;
-    fireEvent.click(screen.getByRole('button', {name: 'Refresh overview'}));
-    await screen.findByText('Unable to load the CRM overview. Please retry.');
-    expect(screen.queryByRole('button', {name: /Recorded sales value/})).toBeNull();
+    fireEvent.click(screen.getByRole('button', {name: 'Refresh'}));
+    await screen.findByText('Unable to load dashboard.');
+    expect(screen.queryByRole('button', {name: /Recorded sales · NPR/})).toBeNull();
     overviewFails = false;
-    fireEvent.click(screen.getByRole('button', {name: 'Retry overview'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Refresh'}));
     await screen.findByText('66.7%');
-    fireEvent.change(screen.getByLabelText('Overview from'), {target: {value: ''}});
-    await screen.findByText('Choose both overview dates.');
-    expect(screen.queryByText('66.7%')).toBeNull();
   });
 });
 

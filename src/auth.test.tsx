@@ -115,7 +115,7 @@ describe('session authentication', () => {
     await screen.findByRole('heading', {name: 'Dashboard'});
     fireEvent.click(screen.getByRole('button', {name: 'Account menu'}));
     fireEvent.click(screen.getByRole('button', {name: 'Sign out'}));
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('CSRF verification failed.'));
+    await waitFor(() => expect(screen.getAllByRole('alert').some(alert=>alert.textContent==='CSRF verification failed.')).toBe(true));
     expect(screen.getByRole('heading', {name: 'Dashboard'})).toBeTruthy();
   });
 });

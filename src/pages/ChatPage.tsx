@@ -52,9 +52,25 @@ function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]) {
   return [...byId.values()].sort((a, b) => a.id - b.id);
 }
 
+function mergeConversationSnapshots(current: ChatConversation[], fetched: ChatConversation[]) {
+  const currentById = new Map(current.map(conversation => [conversation.id, conversation]));
+  return fetched.map(conversation => {
+    const local = currentById.get(conversation.id);
+    if (!local) return conversation;
+    const localTime = Date.parse(local.last_message_at || '1970-01-01T00:00:00Z');
+    const fetchedTime = Date.parse(conversation.last_message_at || '1970-01-01T00:00:00Z');
+    return localTime > fetchedTime
+      ? {...conversation, last_message: local.last_message, last_message_at: local.last_message_at, unread_count: local.unread_count}
+      : conversation;
+  }).sort((left, right) =>
+    Date.parse(right.last_message_at || '1970-01-01T00:00:00Z') -
+    Date.parse(left.last_message_at || '1970-01-01T00:00:00Z'));
+}
+
 export function ChatPage() {
   const chat = useChat();
   const {user: authUser} = useAuth();
+  const {connectionVersion} = chat;
   const cacheUserId = authUser?.id ?? null;
   const [users, setUsers] = useState<ChatUser[]>([]);
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
@@ -75,10 +91,15 @@ export function ChatPage() {
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>(
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
   );
+  const [typingUsers, setTypingUsers] = useState<Map<number, string>>(() => new Map());
   const messagesPaneRef = useRef<HTMLDivElement>(null);
   const shouldStickToBottomRef = useRef(true);
   const processedMessageIdsRef = useRef(new Set(chat.lastEvent?.message ? [chat.lastEvent.message.id] : []));
   const selectedIdRef = useRef<number | null>(null);
+  const messagesRef = useRef<ChatMessage[]>([]);
+  const typingTimersRef = useRef(new Map<number, number>());
+  const typingTimerRef = useRef<number | undefined>(undefined);
+  const lastTypingSentAtRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const activeConversation = conversations.find(item => item.id === selectedId) ?? null;
 
@@ -101,6 +122,69 @@ export function ChatPage() {
     messageCache.set(key, page);
     return page;
   }, [cacheUserId]);
+
+  const syncLatest = useCallback(async () => {
+    const conversationId = selectedIdRef.current;
+    const [rows, page] = await Promise.all([
+      loadConversations(),
+      conversationId === null ? Promise.resolve(null) : loadMessages(conversationId),
+    ]);
+    setConversations(current => mergeConversationSnapshots(current, rows));
+    if (!page || conversationId === null || selectedIdRef.current !== conversationId) return;
+    const previousLast = messagesRef.current[messagesRef.current.length - 1];
+    const mergedMessages = mergeMessages(messagesRef.current, page.results);
+    const latest = mergedMessages[mergedMessages.length - 1];
+    const hasNewRemoteMessage = Boolean(
+      latest && (!previousLast || latest.id > previousLast.id) && latest.sender.id !== authUser?.id,
+    );
+    if (hasNewRemoteMessage) {
+      shouldStickToBottomRef.current = true;
+      void mutate(`chat/conversations/${conversationId}/read`, {}).then(() => {
+        setConversations(current => current.map(item => item.id === conversationId ? {...item, unread_count: 0} : item));
+        void chat.refreshUnread();
+      }).catch(error => {
+        setPageError(error instanceof Error ? error.message : 'Unable to update read status.');
+      });
+    }
+    messagesRef.current = mergedMessages;
+    setMessages(mergedMessages);
+    setHasMore(page.has_more);
+    if (shouldStickToBottomRef.current) {
+      requestAnimationFrame(() => {
+        const pane = messagesPaneRef.current;
+        if (pane && shouldStickToBottomRef.current) pane.scrollTop = pane.scrollHeight;
+      });
+    }
+  }, [authUser?.id, chat.refreshUnread, loadConversations, loadMessages]);
+
+  useEffect(() => {
+    if (!connectionVersion) return;
+    void syncLatest().catch(error => {
+      setPageError(error instanceof Error ? error.message : 'Unable to refresh the live chat.');
+    });
+  }, [connectionVersion, syncLatest]);
+
+  useEffect(() => {
+    const refreshVisibleChat = () => {
+      if (!document.hidden) {
+        void syncLatest().catch(error => {
+          setPageError(error instanceof Error ? error.message : 'Unable to refresh the live chat.');
+        });
+      }
+    };
+    const timer = window.setInterval(refreshVisibleChat, 30000);
+    window.addEventListener('focus', refreshVisibleChat);
+    document.addEventListener('visibilitychange', refreshVisibleChat);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshVisibleChat);
+      document.removeEventListener('visibilitychange', refreshVisibleChat);
+    };
+  }, [syncLatest]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     let active = true;
@@ -168,6 +252,7 @@ export function ChatPage() {
   useEffect(() => {
     if (selectedId === null) {
       setMessages([]);
+      messagesRef.current = [];
       setHasMore(false);
       return;
     }
@@ -176,6 +261,7 @@ export function ChatPage() {
     shouldStickToBottomRef.current = true;
     const cached = messageCache.get(`${cacheUserId}:${selectedId}`);
     setMessages(cached?.results ?? []);
+    messagesRef.current = cached?.results ?? [];
     setHasMore(cached?.has_more ?? false);
     requestAnimationFrame(() => {
       const pane = messagesPaneRef.current;
@@ -183,7 +269,9 @@ export function ChatPage() {
     });
     void loadMessages(selectedId).then(page => {
       if (!active) return;
-      setMessages(page.results);
+      const mergedMessages = mergeMessages(messagesRef.current, page.results);
+      setMessages(mergedMessages);
+      messagesRef.current = mergedMessages;
       setHasMore(page.has_more);
       if (active && shouldStickToBottomRef.current) {
         requestAnimationFrame(() => {
@@ -210,11 +298,75 @@ export function ChatPage() {
     if (selectedId === null || chat.socketState !== 'open') return;
     chat.send({type: 'join', conversation_id: selectedId});
     return () => {
+      if (typingTimerRef.current !== undefined) window.clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = undefined;
+      lastTypingSentAtRef.current = 0;
+      chat.send({type: 'typing', conversation_id: selectedId, active: false});
       chat.send({type: 'leave', conversation_id: selectedId});
     };
   }, [selectedId, chat.socketState, chat.send]);
 
-  const appendMessage = useCallback((message: ChatMessage) => {
+  const stopTyping = useCallback((conversationId: number | null = selectedIdRef.current) => {
+    if (typingTimerRef.current !== undefined) window.clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = undefined;
+    if (conversationId !== null) chat.send({type: 'typing', conversation_id: conversationId, active: false});
+    lastTypingSentAtRef.current = 0;
+  }, [chat.send]);
+
+  const handleDraftChange = (value: string) => {
+    setDraft(value);
+    const conversationId = selectedIdRef.current;
+    if (conversationId === null) return;
+    if (!value.trim()) {
+      stopTyping(conversationId);
+      return;
+    }
+    if (Date.now() - lastTypingSentAtRef.current > 1200) {
+      chat.send({type: 'typing', conversation_id: conversationId, active: true});
+      lastTypingSentAtRef.current = Date.now();
+    }
+    if (typingTimerRef.current !== undefined) window.clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = window.setTimeout(() => stopTyping(conversationId), 1800);
+  };
+
+  useEffect(() => {
+    for (const timer of typingTimersRef.current.values()) window.clearTimeout(timer);
+    typingTimersRef.current.clear();
+    setTypingUsers(new Map());
+    return () => {
+      for (const timer of typingTimersRef.current.values()) window.clearTimeout(timer);
+      typingTimersRef.current.clear();
+    };
+  }, [selectedId]);
+
+  useEffect(() => {
+    const event = chat.lastEvent;
+    if (event?.type !== 'chat.typing' || event.conversation_id !== selectedId ||
+        event.user_id === undefined || event.user_id === authUser?.id) return;
+    const userId = event.user_id;
+    const existingTimer = typingTimersRef.current.get(userId);
+    if (existingTimer !== undefined) window.clearTimeout(existingTimer);
+    if (!event.active) {
+      typingTimersRef.current.delete(userId);
+      setTypingUsers(current => {
+        const next = new Map(current);
+        next.delete(userId);
+        return next;
+      });
+      return;
+    }
+    setTypingUsers(current => new Map(current).set(userId, event.user_name || 'Someone'));
+    typingTimersRef.current.set(userId, window.setTimeout(() => {
+      typingTimersRef.current.delete(userId);
+      setTypingUsers(current => {
+        const next = new Map(current);
+        next.delete(userId);
+        return next;
+      });
+    }, 3000));
+  }, [authUser?.id, chat.lastEvent, selectedId]);
+
+  const appendMessage = useCallback((message: ChatMessage, forceBottom = false) => {
     const key = `${cacheUserId}:${message.conversation_id}`;
     const cached = messageCache.get(key) ?? {
       results: [],
@@ -224,10 +376,15 @@ export function ChatPage() {
     };
     messageCache.set(key, {...cached, results: mergeMessages(cached.results, [message])});
     if (message.conversation_id !== selectedId) return;
-    setMessages(current => mergeMessages(current, [message]));
+    setMessages(current => {
+      const merged = mergeMessages(current, [message]);
+      messagesRef.current = merged;
+      return merged;
+    });
     const pane = messagesPaneRef.current;
     const nearBottom = !pane || pane.scrollHeight - pane.scrollTop - pane.clientHeight < 120;
-    if (nearBottom) {
+    if (forceBottom || nearBottom) {
+      shouldStickToBottomRef.current = true;
       requestAnimationFrame(() => {
         const currentPane = messagesPaneRef.current;
         if (currentPane) currentPane.scrollTo({top: currentPane.scrollHeight, behavior: 'auto'});
@@ -246,19 +403,25 @@ export function ChatPage() {
       if (oldest !== undefined) processedMessageIdsRef.current.delete(oldest);
     }
     if (event.type === 'chat.message' || event.type === 'chat.notification') {
+      const preview = message.content || message.attachments.map(file => file.name).join(', ') || 'Attachment';
       setConversations(current => current.map(item => item.id === message.conversation_id
-        ? {...item, last_message: message.content || message.attachments.map(file => file.name).join(', ') || 'Attachment', last_message_at: message.created_at}
-        : item));
+        ? {
+          ...item,
+          last_message: preview,
+          last_message_at: message.created_at,
+          unread_count: event.type === 'chat.notification' && message.conversation_id !== selectedId
+            ? item.unread_count + 1
+            : item.unread_count,
+        }
+        : item).sort((left, right) =>
+        Date.parse(right.last_message_at || '1970-01-01T00:00:00Z') -
+        Date.parse(left.last_message_at || '1970-01-01T00:00:00Z')));
       const chatMessage: ChatMessage = {...message, attachments: message.attachments.map(file => ({...file}))};
-      appendMessage(chatMessage);
+      appendMessage(chatMessage, message.conversation_id === selectedId);
       if (message.conversation_id === selectedId) {
         void mutate(`chat/conversations/${message.conversation_id}/read`, {}).then(() => chat.refreshUnread()).catch(error => {
           setPageError(error instanceof Error ? error.message : 'Unable to update read status.');
         });
-      } else if (event.type === 'chat.notification') {
-        setConversations(current => current.map(item => item.id === message.conversation_id
-          ? {...item, unread_count: item.unread_count + 1}
-          : item));
       }
     }
   }, [appendMessage, chat.lastEvent, chat.refreshUnread, selectedId]);
@@ -316,6 +479,7 @@ export function ChatPage() {
       const page = await loadMessages(conversationId, before);
       if (selectedIdRef.current !== conversationId) return;
       setMessages(page.results);
+      messagesRef.current = page.results;
       setHasMore(page.has_more);
       requestAnimationFrame(() => {
         if (selectedIdRef.current === conversationId && pane === messagesPaneRef.current && pane) {
@@ -340,6 +504,7 @@ export function ChatPage() {
     event.preventDefault();
     if (selectedId === null || sending || (!draft.trim() && files.length === 0)) return;
     const content = draft.trim();
+    stopTyping(selectedId);
     if (files.length === 0 && chat.socketState === 'open' && chat.send({
       type: 'message',
       conversation_id: selectedId,
@@ -514,6 +679,14 @@ export function ChatPage() {
                 ))}
                 {messages.length === 0 && <div className="py-16 text-center text-sm text-slate-500">No messages here yet. Say hello.</div>}
               </div>
+              {typingUsers.size > 0 && <div aria-live="polite" className="flex shrink-0 items-center gap-1.5 px-4 py-1 text-xs text-slate-500">
+                <span>{[...typingUsers.values()].join(', ')} {[...typingUsers.values()].length === 1 ? 'is' : 'are'} typing</span>
+                <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                  <i className="h-1 w-1 animate-bounce rounded-full bg-slate-400" />
+                  <i className="h-1 w-1 animate-bounce rounded-full bg-slate-400 [animation-delay:120ms]" />
+                  <i className="h-1 w-1 animate-bounce rounded-full bg-slate-400 [animation-delay:240ms]" />
+                </span>
+              </div>}
               <form onSubmit={submitMessage} className="shrink-0 border-t border-slate-200 p-3">
                 {files.length > 0 && (
                   <div className="mb-2 flex gap-2 overflow-x-auto whitespace-nowrap">
@@ -525,7 +698,7 @@ export function ChatPage() {
                   <button type="button" aria-label="Attach files" onClick={() => fileInputRef.current?.click()} className="rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"><Paperclip className="h-5 w-5" /></button>
                   <textarea
                     value={draft}
-                    onChange={event => setDraft(event.target.value)}
+                    onChange={event => handleDraftChange(event.target.value)}
                     onKeyDown={event => {
                       if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                         event.preventDefault();

@@ -1,67 +1,46 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 import React from 'react';
-import {cleanup, render, screen, waitFor} from '@testing-library/react';
-import {afterEach, beforeEach, expect, it, vi} from 'vitest';
+import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {get} from './api/workspace';
 import {DashboardPage} from './pages/DashboardPage';
-
-const mockNavigate = vi.hoisted(() => vi.fn());
-
-vi.mock('./api/workspace', () => ({get: vi.fn()}));
-vi.mock('./context/AppContext', () => ({
-  useApp: () => ({effectiveBranchId: 'all', navigate: mockNavigate}),
-}));
-vi.mock('./context/WorkspaceContext', () => ({
-  useWorkspace: () => ({loading: false, error: '', data: {
-    permissions: {manage_branches: true, manage_employees: true, view_all_branches: true},
-    branches: [{id: 1, name: 'Main', status: 'Active'}],
-    customer_branches: [{id: 1, name: 'Main', status: 'Active'}],
-  }}),
-}));
-vi.mock('./navigation', () => ({visitUrl: vi.fn()}));
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  vi.mocked(get).mockImplementation(async path => {
-    if (path === 'crm/overview') return {
-      period: {from: '2026-12-01', to: '2026-12-12'}, branch: null, generated_at: '2026-12-12',
-      customers_registered: 12, inquiries_registered: 7, stages: [{stage: 'Won', count: 2}],
-      conversion: {won: 2, lost: 1, eligible: 3, rate: '66.7'},
-      sales: {count: 4, total: '25000.00'},
-      follow_ups: {pending: 9, overdue: 2, upcoming: [], oldest_overdue: []},
-      recent_sales: [], recent_activities: [],
-    } as never;
-    if (path === 'reports/overview') return {
-      summary: {
-        customer_registrations: 12, inquiries: 7, sales_count: 4, sales_value: '25000.00',
-        projects: 5, work: 8, site_visits: 3, activities: 4, followups: 9,
-        overdue_work: 2, overdue_followups: 2, daily_reports: 6, field_reports: 3, sms: 11,
-        distributions: {
-          'Project status': [{label: 'Active', count: 2}],
-          'Work status': [{label: 'Assigned', count: 3}],
-        },
-      },
-    } as never;
-    if (path === 'calendar') return {events: []} as never;
-    return {} as never;
-  });
+vi.mock('./api/workspace',()=>({get:vi.fn(),mutate:vi.fn()}));
+vi.mock('./context/AuthContext',()=>({useAuth:()=>({user:{id:1}})}));
+vi.mock('./context/ChatContext',()=>({useChat:()=>({unreadCount:2})}));
+vi.mock('./context/WorkspaceContext',()=>({useWorkspace:()=>({data:{permissions:{manage_employees:true},branches:[{id:1,name:'Main'}],employees:[]}})}));
+const directory={results:[],count:0,page:1,page_size:15,total_pages:1};
+beforeEach(()=>{window.history.replaceState({},'','/dashboard?from=2026-12-01&to=2026-12-12');vi.clearAllMocks();vi.mocked(get).mockImplementation(async(path,query)=>{
+ if(path==='calendar/events')return {...directory,truncated:false} as never;
+ if(path==='notifications')return {...directory,unread_count:3} as never;
+ if(path==='reports/performance')return directory as never;
+ if(query?.section==='overview')return {scope:'Organization',departments:['Sales'],cards:[{key:'sales',label:'Recorded sales NPR',value:'25000.00',previous:'12500.00',change:'100.0'}]} as never;
+ if(query?.section==='sales')return {total:'25000.00',count:4,trend:[{label:'2026-12-12',value:'25000.00',count:4}],branches:[],categories:[]} as never;
+ if(query?.section==='crm')return {stages:[],sources:[],conversion:{rate:null,won:0,lost:0},followups:{statuses:[],outcomes:[],completion_rate:null,rescheduled:0}} as never;
+ if(query?.section==='projects')return {attention:[],health:[]} as never;
+ if(query?.section==='operations')return {today:'2026-12-12',counts:{'Overdue tasks':2},alerts:[],missing:[]} as never;
+ if(query?.section==='customers')return {recent:[],active:[],repeat_customers:0,multiple_inquiries:0,lost_opportunities:0} as never;
+ if(query?.section==='communications')return {sms_available:false} as never;
+ return {...directory,columns:[]} as never;
+})});
+afterEach(cleanup);
+it('uses the shared calendar and live modules without fabricated unavailable metrics',async()=>{
+ render(<DashboardPage/>);
+ expect(await screen.findByText('25000.00')).toBeTruthy();
+ expect(screen.getByLabelText('Dashboard calendar')).toBeTruthy();
+ expect(screen.getByRole('heading',{name:'Employee performance'})).toBeTruthy();
+ expect(screen.getByRole('heading',{name:'Unavailable metrics'})).toBeTruthy();
+ expect(await screen.findByText('Finalized conversion:',{exact:false})).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:/Recorded sales NPR/}));
+ await screen.findByRole('heading',{name:'Dashboard records'});
+ await waitFor(()=>expect(get).toHaveBeenCalledWith('dashboard',expect.objectContaining({section:'records',metric:'sales',from:'2026-12-01'}),expect.any(AbortSignal)));
 });
-
-afterEach(() => cleanup());
-
-it('shows a compact calendar beside the cross-module dashboard snapshot', async () => {
-  render(<DashboardPage />);
-
-  expect(await screen.findByRole('heading', {name: 'Calendar'})).toBeTruthy();
-  expect(screen.getByText('Business snapshot')).toBeTruthy();
-  expect(screen.getByText('Daily reports')).toBeTruthy();
-  expect(screen.getByText('Field reports')).toBeTruthy();
-  expect(screen.getByText('SMS records')).toBeTruthy();
-  expect(screen.getByText('Projects created')).toBeTruthy();
-
-  await waitFor(() => expect(get).toHaveBeenCalledWith(
-    'reports/overview',
-    expect.objectContaining({section: 'overview'}),
-    expect.any(AbortSignal),
-  ));
+it('keeps filters in the address and isolates a failed widget',async()=>{
+ const original=vi.mocked(get).getMockImplementation()!;
+ vi.mocked(get).mockImplementation(async(path,query,signal)=>{if(path==='dashboard'&&query?.section==='sales')throw new Error('Sales unavailable');return original(path,query,signal)});
+ render(<DashboardPage/>);
+ await screen.findByText('Sales unavailable');
+ expect(screen.getByLabelText('Dashboard calendar')).toBeTruthy();
+ fireEvent.change(screen.getByLabelText('Dashboard department'),{target:{value:'Sales'}});
+ await waitFor(()=>expect(window.location.search).toContain('department=Sales'));
+ await waitFor(()=>expect(get).toHaveBeenCalledWith('calendar/events',expect.objectContaining({department:'Sales'}),expect.any(AbortSignal)));
 });

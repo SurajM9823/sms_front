@@ -1,298 +1,65 @@
-import React, {useEffect, useMemo, useState} from 'react';
-import {CalendarDays, ChevronLeft, ChevronRight} from 'lucide-react';
+import React,{useEffect,useState} from 'react';
 import {get} from '../api/workspace';
-import {useApp} from '../context/AppContext';
+import {useChat} from '../context/ChatContext';
 import {useWorkspace} from '../context/WorkspaceContext';
+import {useRoute,visitUrl} from '../navigation';
 import {PageHeader} from '../components/ui/PageHeader';
 import {Button} from '../components/ui/Button';
-import {Notice, message, FilterCard, filterControlClass} from '../components/WorkspaceUI';
-import {visitUrl} from '../navigation';
+import {Modal} from '../components/ui/Modal';
+import {LiveTable,ServerPagination,Notice,filterControlClass} from '../components/WorkspaceUI';
+import {BusinessCalendar} from '../components/BusinessCalendar';
+import {dayKey,addDays,weekStart,monthStart} from '../components/calendarDates';
 
-interface FollowUp {id: number; inquiry_id: number; customer_id: number; customer_name: string; branch_name: string; action: string; due_at: string; priority: string; employee: string}
-interface Overview {
-  period: {from: string; to: string}; branch: {id: number; name: string} | null; generated_at: string;
-  customers_registered: number; inquiries_registered: number;
-  stages: {stage: string; count: number}[]; conversion: {won: number; lost: number; eligible: number; rate: string | null};
-  sales: {count: number; total: string}; follow_ups: {pending: number; overdue: number; upcoming: FollowUp[]; oldest_overdue: FollowUp[]};
-  recent_sales: {id: number; customer_id: number; customer_name: string; inquiry_id: number | null; reference: string; amount: string; date: string; branch_name: string}[];
-  recent_activities: {id: number; customer_id: number; customer_name: string; type: string; occurred_at: string; branch_name: string}[];
+type Data=Record<string,any>;
+function usePanel(section:string,query:Data,revision:number,path='dashboard'){
+ const [data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);const key=JSON.stringify(query);
+ useEffect(()=>{const controller=new AbortController();setLoading(true);setError('');setData(null);get<Data>(path,{section,...JSON.parse(key)},controller.signal).then(value=>{if(!controller.signal.aborted){setData(value);setLoading(false)}}).catch(e=>{if(!controller.signal.aborted){setError(e.message);setLoading(false)}});return()=>controller.abort()},[section,key,revision,path]);
+ return {data,error,loading};
 }
-interface ReportSummary {
-  customer_registrations: number; inquiries: number; sales_count: number; sales_value: string;
-  projects: number; work: number; site_visits: number; activities: number; followups: number;
-  overdue_work: number; overdue_followups: number; daily_reports: number; field_reports: number;
-  sms?: number; distributions: Record<string, {label: string; count: number}[]>;
-}
-interface DashboardCalendarEvent {
-  id: string; record_type: 'work' | 'follow-up'; record_id: number; title: string;
-  work_type: string; start: string; status: string; customer: {id: number; name: string};
-  project: {id: number; name: string} | null; employee: string;
-}
-function dateKey(date: Date) {return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;}
-function addDays(date: Date, count: number) {const result = new Date(date.getFullYear(), date.getMonth(), date.getDate()); result.setDate(result.getDate() + count); return result;}
-function startOfWeek(date: Date) {const result = new Date(date.getFullYear(), date.getMonth(), date.getDate()); result.setDate(result.getDate() - result.getDay()); return result;}
-function monthLabel(date: Date) {return new Intl.DateTimeFormat(undefined, {month: 'long', year: 'numeric'}).format(date);}
-
-function MiniCalendar({month, selectedDate, events, loading, error, onMonthChange, onSelectDate, onSelectEvent, onOpenCalendar}: {
-  month: Date; selectedDate: Date; events: DashboardCalendarEvent[]; loading: boolean; error: string;
-  onMonthChange: (delta: number) => void; onSelectDate: (date: Date) => void;
-  onSelectEvent: (event: DashboardCalendarEvent) => void; onOpenCalendar: () => void;
-}) {
-  const days = useMemo(() => {
-    const first = startOfWeek(new Date(month.getFullYear(), month.getMonth(), 1));
-    return Array.from({length: 42}, (_, index) => addDays(first, index));
-  }, [month]);
-  const selectedKey = dateKey(selectedDate);
-  const selectedEvents = events.filter(event => dateKey(new Date(event.start)) === selectedKey);
-  return <section aria-label="Dashboard calendar" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-    <div className="mb-3 flex items-center justify-between gap-2">
-      <div className="flex items-center gap-2">
-        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-900"><CalendarDays className="h-4 w-4" /></span>
-        <div><h2 className="text-sm font-semibold text-slate-900">Calendar</h2><p className="text-xs text-slate-500">{monthLabel(month)}</p></div>
-      </div>
-      <div className="flex items-center">
-        <button type="button" aria-label="Previous calendar month" onClick={() => onMonthChange(-1)} className="rounded p-2 text-slate-600 hover:bg-slate-100"><ChevronLeft className="h-4 w-4" /></button>
-        <button type="button" aria-label="Next calendar month" onClick={() => onMonthChange(1)} className="rounded p-2 text-slate-600 hover:bg-slate-100"><ChevronRight className="h-4 w-4" /></button>
-      </div>
-    </div>
-    <div className="mb-1 grid grid-cols-7 text-center text-[10px] font-medium uppercase tracking-wide text-slate-400">
-      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => <span key={day} className="py-1">{day}</span>)}
-    </div>
-    <div className="grid grid-cols-7 gap-y-1">
-      {days.map(date => {
-        const key = dateKey(date);
-        const dayEvents = events.filter(event => dateKey(new Date(event.start)) === key);
-        const today = key === dateKey(new Date());
-        return <button key={key} type="button" aria-label={`Select ${date.toLocaleDateString()}${dayEvents.length ? `, ${dayEvents.length} schedule${dayEvents.length === 1 ? '' : 's'}` : ''}`}
-          aria-pressed={key === selectedKey} onClick={() => onSelectDate(date)}
-          className={`relative mx-auto flex h-9 w-9 flex-col items-center justify-center rounded-full text-xs transition-colors ${date.getMonth() === month.getMonth() ? 'text-slate-700' : 'text-slate-300'} ${key === selectedKey ? 'bg-blue-900 font-semibold text-white' : today ? 'ring-1 ring-blue-700 font-semibold' : 'hover:bg-slate-100'}`}>
-          <span>{date.getDate()}</span>
-          {!!dayEvents.length && <span aria-hidden="true" className="absolute bottom-1 flex gap-0.5">
-          {dayEvents.slice(0, 3).map(event => <span key={event.id} className={`block h-1 w-1 rounded-full ${event.record_type === 'follow-up' ? 'bg-amber-500' : 'bg-blue-500'} ${key === selectedKey ? '!bg-white' : ''}`} />)}
-          </span>}
-        </button>;
-      })}
-    </div>
-    <div className="mt-3 border-t border-slate-100 pt-3">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold text-slate-700">{selectedDate.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'})}</h3>
-        <button type="button" onClick={onOpenCalendar} className="text-xs font-medium text-blue-800 hover:underline">Open calendar</button>
-      </div>
-      {error ? <p role="alert" className="text-xs text-red-700">Calendar unavailable: {error}</p>
-        : loading ? <p role="status" className="py-2 text-xs text-slate-500">Loading schedules...</p>
-          : selectedEvents.length ? <div className="max-h-40 space-y-1 overflow-y-auto">
-            {selectedEvents.slice(0, 4).map(event => <button key={event.id} type="button" onClick={() => onSelectEvent(event)}
-              className="flex w-full items-start gap-2 rounded-md p-2 text-left hover:bg-slate-50">
-              <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${event.record_type === 'follow-up' ? 'bg-amber-500' : 'bg-blue-600'}`} />
-              <span className="min-w-0 flex-1">
-                <strong className="block truncate text-xs text-slate-800">{event.title}</strong>
-                <span className="block truncate text-[11px] text-slate-500">{new Date(event.start).toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'})} · {event.customer.name}{event.project ? ` · ${event.project.name}` : ''}</span>
-              </span>
-              <span className="shrink-0 text-[10px] text-slate-500">{event.status}</span>
-            </button>)}
-            {selectedEvents.length > 4 && <p className="px-2 text-[11px] text-slate-500">+{selectedEvents.length - 4} more schedules</p>}
-          </div>
-          : <p className="py-2 text-xs text-slate-500">Nothing scheduled for this day.</p>}
-    </div>
-  </section>;
-}
-
-export function DashboardPage() {
-  const {effectiveBranchId, navigate} = useApp(); const workspace = useWorkspace();
-  const [from, setFrom] = useState(() => dateKey(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
-  const [to, setTo] = useState(() => dateKey(new Date()));
-  const [branch, setBranch] = useState('all');
-  const [data, setData] = useState<Overview | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [revision, setRevision] = useState(0);
-  const [reportSummary, setReportSummary] = useState<ReportSummary | null>(null);
-  const [calendarMonth, setCalendarMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
-  const [calendarDate, setCalendarDate] = useState(() => new Date());
-  const [calendarEvents, setCalendarEvents] = useState<DashboardCalendarEvent[]>([]);
-  const [calendarLoading, setCalendarLoading] = useState(true);
-  const [calendarError, setCalendarError] = useState('');
-  useEffect(() => {if (!workspace.loading && workspace.data) setBranch(effectiveBranchId);}, [effectiveBranchId, workspace.loading, workspace.data]);
-  useEffect(() => {
-    const controller = new AbortController(); setLoading(true); setError(''); setData(null); setReportSummary(null);
-    if (workspace.loading) return () => controller.abort();
-    if (workspace.error || !workspace.data) {setError(workspace.error || 'Unable to load workspace. Please retry.'); setLoading(false); return () => controller.abort();}
-    if (!from || !to) {setError('Choose both overview dates.'); setLoading(false); return () => controller.abort();}
-    Promise.all([
-      get<Overview>('crm/overview', {from, to, branch}, controller.signal),
-      get<{summary: ReportSummary}>('reports/overview', {section: 'overview', from, to, branch}, controller.signal),
-    ]).then(([result, report]) => {
-      if (!controller.signal.aborted) {
-        if (!result.conversion || !Array.isArray(result.stages) || !result.follow_ups || !Array.isArray(result.recent_sales)) throw new Error('The CRM overview is unavailable. Update the backend and retry.');
-        if (!report.summary?.distributions || !Array.isArray(report.summary.distributions['Project status']) ||
-            !Array.isArray(report.summary.distributions['Work status'])) {
-          throw new Error('Operational report totals are unavailable. Update the backend and retry.');
-        }
-        setData(result);
-        setReportSummary(report.summary);
-        setLoading(false);
-      }
-    }).catch(error => {if (!controller.signal.aborted) {setError(message(error)); setLoading(false);}});
-    return () => controller.abort();
-  }, [from, to, branch, revision, workspace.loading, workspace.error, workspace.data]);
-  useEffect(() => {
-    const controller = new AbortController();
-    setCalendarLoading(true);
-    setCalendarError('');
-    if (workspace.loading) {
-      setCalendarEvents([]);
-      return () => controller.abort();
-    }
-    if (workspace.error || !workspace.data) {
-      setCalendarEvents([]);
-      setCalendarError(workspace.error || 'Workspace is unavailable.');
-      setCalendarLoading(false);
-      return () => controller.abort();
-    }
-    const first = startOfWeek(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1));
-    const last = addDays(first, 41);
-    get<{events: DashboardCalendarEvent[]}>('calendar', {
-      from: dateKey(first), to: dateKey(last), ...(branch !== 'all' ? {branch} : {}),
-    }, controller.signal).then(result => {
-      if (!controller.signal.aborted) {
-        setCalendarEvents(result.events);
-        setCalendarLoading(false);
-      }
-    }).catch(cause => {
-      if (!controller.signal.aborted) {
-        setCalendarError(message(cause));
-        setCalendarLoading(false);
-      }
-    });
-    return () => controller.abort();
-  }, [calendarMonth, branch, revision, workspace.loading, workspace.error, workspace.data]);
-  function openCustomer(id: number, tab: string) {navigate('customers', tab, String(id));}
-  function openCalendarEvent(event: DashboardCalendarEvent) {
-    if (event.record_type === 'work') visitUrl(`/work/${event.record_id}`);
-    else navigate('customers', 'followups', String(event.customer.id));
-  }
-  function changeCalendarMonth(delta: number) {
-    const next = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + delta, 1);
-    setCalendarMonth(next);
-    setCalendarDate(next);
-  }
-  function selectCalendarDate(date: Date) {
-    setCalendarDate(date);
-    if (date.getMonth() !== calendarMonth.getMonth() || date.getFullYear() !== calendarMonth.getFullYear()) {
-      setCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1));
-    }
-  }
-  function statusCount(distribution: string, status: string) {
-    return reportSummary?.distributions[distribution]?.find(row => row.label === status)?.count || 0;
-  }
-  function followUps(title: string, rows: FollowUp[]) {
-    return <section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">{title}</h2>{rows.length ? rows.map(row => <div key={row.id} className="border-t pt-2 text-sm"><button type="button" className="text-blue-900 hover:underline font-medium" onClick={() => openCustomer(row.customer_id, 'followups')}>{row.customer_name}</button><div>{row.action} · {new Date(row.due_at).toLocaleString()}</div><div className="text-xs text-slate-500">{row.employee} · {row.priority} · {row.branch_name} · Follow-up #{row.id}</div></div>) : <p className="text-sm text-slate-500">No matching pending work.</p>}</section>;
-  }
-  return <div className="space-y-4"><PageHeader title="Dashboard" actions={<><Button size="sm" onClick={() => navigate('reports', 'overview')}>All reports</Button><Button size="sm" onClick={() => navigate('customers', 'inquiries')}>Open Inquiries</Button><Button size="sm" onClick={() => navigate('sales')}>Open Sales</Button></>} />
-    <FilterCard>
-      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
-        <span className="whitespace-nowrap font-medium text-slate-600">Overview from:</span>
-        <input aria-label="Overview from" type="date" className={filterControlClass} value={from} onChange={event => setFrom(event.target.value)} />
-      </label>
-      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
-        <span className="whitespace-nowrap font-medium text-slate-600">Overview to:</span>
-        <input aria-label="Overview to" type="date" className={filterControlClass} value={to} onChange={event => setTo(event.target.value)} />
-      </label>
-      <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
-        <span className="whitespace-nowrap font-medium text-slate-600">CRM branch:</span>
-        <select aria-label="CRM branch" className={filterControlClass} value={branch} onChange={event => setBranch(event.target.value)}>
-          <option value="all">All crm branch</option>
-          {(workspace.data?.customer_branches || workspace.data?.branches || []).map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-        </select>
-      </label>
-      <div className="inline-flex items-center gap-2 ml-auto">
-        <Button size="sm" variant="secondary" onClick={() => setRevision(value => value+1)}>Refresh overview</Button>
-      </div>
-    </FilterCard>
-    <Notice error={error} />{error && <Button size="sm" onClick={() => setRevision(value => value+1)}>Retry overview</Button>}
-    {loading && <p role="status" className="p-5 text-sm text-slate-500">Loading CRM overview...</p>}
-    {!loading && data && reportSummary && <>
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-            <div><h2 className="text-sm font-semibold text-slate-900">Business snapshot</h2><p className="text-xs text-slate-500">{from} to {to} · {branch === 'all' ? 'All accessible branches' : (workspace.data?.branches.find(item => String(item.id) === branch)?.name || 'Selected branch')}</p></div>
-            <button type="button" onClick={() => navigate('reports', 'overview')} className="text-xs font-medium text-blue-800 hover:underline">View all reports</button>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-4">
-            {[
-              {label: 'New customers', value: data.customers_registered, note: 'Registrations', run: () => navigate('customers')},
-              {label: 'New inquiries', value: data.inquiries_registered, note: 'Received', run: () => navigate('customers', 'inquiries')},
-              {label: 'Sales', value: `NPR ${data.sales.total}`, note: `${data.sales.count} recorded`, run: () => navigate('sales')},
-              {label: 'Projects created', value: reportSummary.projects, note: `${statusCount('Project status', 'Active')} currently active`, run: () => navigate('projects')},
-              {label: 'Overdue work', value: reportSummary.overdue_work, note: 'Tasks due in this period', run: () => navigate('work')},
-              {label: 'Pending follow-ups', value: data.follow_ups.pending, note: `${data.follow_ups.overdue} overdue · all dates`, run: () => navigate('customers', 'overdue')},
-              {label: 'Site visits', value: reportSummary.site_visits, note: 'Visits and meetings', run: () => navigate('reports', 'site-visits')},
-              {label: 'Daily reports', value: reportSummary.daily_reports, note: 'Employee reports', run: () => navigate('reports', 'daily')},
-              {label: 'Field reports', value: reportSummary.field_reports, note: 'Employee reports', run: () => navigate('reports', 'field')},
-              ...(reportSummary.sms !== undefined ? [{label: 'SMS records', value: reportSummary.sms, note: 'Message activity', run: () => navigate('reports', 'sms')}] : []),
-            ].map(item => <button key={item.label} type="button" onClick={item.run}
-              className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-left transition hover:border-blue-300 hover:bg-blue-50/50">
-              <span className="block truncate text-[11px] font-medium text-slate-500">{item.label}</span>
-              <strong className="mt-1 block truncate text-lg font-semibold tabular-nums text-slate-900">{item.value}</strong>
-              <span className="mt-0.5 block truncate text-[10px] text-slate-500">{item.note}</span>
-            </button>)}
-          </div>
-        </section>
-        <MiniCalendar month={calendarMonth} selectedDate={calendarDate} events={calendarEvents}
-          loading={calendarLoading} error={calendarError} onMonthChange={changeCalendarMonth}
-          onSelectDate={selectCalendarDate} onSelectEvent={openCalendarEvent}
-          onOpenCalendar={() => navigate('calendar')} />
-      </div>
-      <div className="grid lg:grid-cols-2 gap-3">
-        <section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">Current outcomes for inquiries registered in this period</h2><div className="flex flex-wrap gap-6 text-sm"><span>Won: <strong>{data.conversion.won}</strong></span><span>Lost: <strong>{data.conversion.lost}</strong></span><span>Finalized conversion: <strong>{data.conversion.rate === null ? 'N/A' : `${data.conversion.rate}%`}</strong></span></div><p className="text-xs text-slate-500">Won ÷ (Won + Lost). Open and On Hold inquiries are excluded. This uses current outcomes of the registration cohort, not outcomes as they stood at the end of a past period.</p><div className="overflow-x-auto border border-slate-200 rounded-[4px]"><table className="w-full text-left text-[12.5px] border-collapse"><thead className="bg-[#0e6b6e] text-white"><tr className="divide-x divide-[#0a5457]"><th className="px-3 py-2 font-medium">Inquiry stage</th><th className="px-3 py-2 font-medium text-right">Count</th></tr></thead><tbody className="divide-y divide-slate-200">{data.stages.map(row => <tr key={row.stage} className="divide-x divide-slate-200 hover:bg-slate-50/80"><td className="px-3 py-2">{row.stage}</td><td className="px-3 py-2 text-right tabular-nums">{row.count}</td></tr>)}</tbody></table></div></section>
-        <div className="space-y-3">
-          <section className="bg-white border rounded p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold">Project status · created in period</h2>
-              <Button size="sm" variant="secondary" onClick={() => navigate('projects')}>Open Projects</Button>
-            </div>
-            <div className="overflow-x-auto border border-slate-200 rounded-[4px]">
-              <table className="w-full text-left text-[12.5px] border-collapse">
-                <thead className="bg-[#0e6b6e] text-white"><tr className="divide-x divide-[#0a5457]"><th className="px-3 py-2 font-medium">Project status</th><th className="px-3 py-2 font-medium text-right">Count</th></tr></thead>
-                <tbody className="divide-y divide-slate-200">
-                  {['Planned', 'Active', 'On Hold', 'Completed', 'Cancelled'].map(status => (
-                    <tr key={status} className="divide-x divide-slate-200 hover:bg-slate-50/80">
-                      <td className="px-3 py-2">{status}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{statusCount('Project status', status)}</td>
-                    </tr>
-                  ))}
-                  <tr className="divide-x divide-slate-200 bg-slate-50 font-semibold">
-                    <td className="px-3 py-2">Total projects</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{reportSummary.projects}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-          <section className="bg-white border rounded p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold">Work status · due in period</h2>
-              <Button size="sm" variant="secondary" onClick={() => navigate('work')}>Open Visits &amp; Tasks</Button>
-            </div>
-            <div className="overflow-x-auto border border-slate-200 rounded-[4px]">
-              <table className="w-full text-left text-[12.5px] border-collapse">
-                <thead className="bg-[#0e6b6e] text-white"><tr className="divide-x divide-[#0a5457]"><th className="px-3 py-2 font-medium">Visit / task status</th><th className="px-3 py-2 font-medium text-right">Count</th></tr></thead>
-                <tbody className="divide-y divide-slate-200">
-                  {['Assigned', 'In Progress', 'Submitted', 'Approved', 'Returned', 'Cancelled'].map(status => (
-                    <tr key={status} className="divide-x divide-slate-200 hover:bg-slate-50/80">
-                      <td className="px-3 py-2">{status}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{statusCount('Work status', status)}</td>
-                    </tr>
-                  ))}
-                  <tr className="divide-x divide-slate-200 hover:bg-slate-50/80 text-red-700 font-medium">
-                    <td className="px-3 py-2">Overdue</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{reportSummary.overdue_work}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </div>
-      </div>
-      <section className="space-y-3"><div className="flex flex-wrap gap-3 items-center"><h2 className="text-sm font-semibold">Outstanding follow-ups now · all dates</h2><Button size="sm" onClick={() => navigate('customers', 'followups')}>Pending work: {data.follow_ups.pending}</Button><Button size="sm" onClick={() => navigate('customers', 'overdue')}>Overdue work: {data.follow_ups.overdue}</Button></div><p className="text-xs text-slate-500">These counts ignore the selected registration/sales period so older overdue work remains visible. Branch selection still applies. Refresh to update due status.</p><div className="grid lg:grid-cols-2 gap-3">{followUps('Oldest overdue follow-ups', data.follow_ups.oldest_overdue)}{followUps('Upcoming follow-ups', data.follow_ups.upcoming)}</div></section>
-      <div className="grid lg:grid-cols-2 gap-3"><section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">Recent sales in this period</h2>{data.recent_sales.length ? data.recent_sales.map(row => <div key={row.id} className="border-t pt-2 text-sm"><button type="button" className="text-blue-900 hover:underline font-medium" onClick={() => openCustomer(row.customer_id, 'sales')}>{row.customer_name}</button><div>{row.reference} · NPR {row.amount}</div><div className="text-xs text-slate-500">{row.date} · {row.branch_name}</div></div>) : <p className="text-sm text-slate-500">No recorded sales in this period.</p>}</section><section className="bg-white border rounded p-4 space-y-3"><h2 className="text-sm font-semibold">Recent customer activity in this period</h2>{data.recent_activities.length ? data.recent_activities.map(row => <div key={row.id} className="border-t pt-2 text-sm"><button type="button" className="text-blue-900 hover:underline font-medium" onClick={() => openCustomer(row.customer_id, 'activities')}>{row.customer_name}</button><div>{row.type}</div><div className="text-xs text-slate-500">{new Date(row.occurred_at).toLocaleString()} · {row.branch_name}</div></div>) : <p className="text-sm text-slate-500">No recorded customer activity in this period.</p>}</section></div>
-    </>}
-  </div>;
-}
+function Panel({title,state,children}:{title:string;state:ReturnType<typeof usePanel>;children:(data:Data)=>React.ReactNode}){return <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 min-w-0"><h2 className="font-semibold text-sm">{title}</h2>{state.loading?<p role="status" className="text-sm text-slate-500">Loading...</p>:state.error?<Notice error={state.error}/>:state.data?children(state.data):null}</section>}
+function Link({url,children}:{url:string;children:React.ReactNode}){return <a className="text-teal-800 hover:underline" href={url} onClick={e=>{if(!e.ctrlKey&&!e.metaKey){e.preventDefault();visitUrl(url)}}}>{children}</a>}
+function Bars({rows,onSelect}:{rows:Data[];onSelect?:(row:Data)=>void}){const max=Math.max(1,...rows.map(r=>Number(r.value??r.count)));return rows.length?<div className="space-y-2">{rows.map((row,index)=><button key={row.label+index} className="block w-full text-left text-xs" disabled={!onSelect&&!row.url} onClick={()=>onSelect?onSelect(row):row.url&&visitUrl(row.url)}><span className="flex justify-between gap-3"><span>{row.label}</span><strong>{row.value!==undefined?`NPR ${row.value}`:row.count}</strong></span><span className="block bg-slate-100 rounded h-2 mt-1"><span className="block bg-teal-600 rounded h-2" style={{width:`${Number(row.value??row.count)/max*100}%`}}/></span></button>)}</div>:<p className="text-sm text-slate-500">No records in this period.</p>}
+function Trend({rows}:{rows:Data[]}){const max=Math.max(1,...rows.map(r=>Number(r.value)));return rows.length?<><svg viewBox="0 0 600 170" role="img" aria-label="Recorded sales trend" className="w-full max-h-48"><path d="M20 10 V150 H580" fill="none" stroke="#cbd5e1"/><polyline fill="none" stroke="#0e6b6e" strokeWidth="3" points={rows.map((r,i)=>`${20+i*560/Math.max(1,rows.length-1)},${145-Number(r.value)/max*125}`).join(' ')}/>{rows.map((r,i)=><circle key={r.label} cx={20+i*560/Math.max(1,rows.length-1)} cy={145-Number(r.value)/max*125} r="4" fill="#0e6b6e"><title>{r.label}: NPR {r.value} ({r.count} sales)</title></circle>)}</svg><p className="flex justify-between text-xs text-slate-500"><span>{rows[0].label}</span><span>{rows[rows.length-1].label}</span></p></>:<p className="text-sm text-slate-500">No sales in this period.</p>}
+function Drilldown({metric,query,onClose}:{metric:string;query:Data;onClose:()=>void}){const [page,setPage]=useState(1),[size,setSize]=useState(15);const state=usePanel('records',{...query,metric,page,page_size:size},0);const data=state.data;const rows=data?.results||[];const columns=data?.columns||Object.keys(rows[0]||{}).filter(k=>k!=='id'&&!k.startsWith('_')).map(key=>({key,label:key.replaceAll('_',' ')}));return <Modal open title="Dashboard records" onClose={onClose}><div className="space-y-3"><LiveTable rows={rows} loading={state.loading} error={state.error} columns={columns.map((c:Data)=>({label:c.label,cell:(row:Data)=>{const value=row[c.key];const text=value==null?'—':typeof value==='object'?value.name||JSON.stringify(value):String(value);return row._url?<Link url={row._url}>{text}</Link>:text}}))}/>{data&&<ServerPagination data={data as any} setPage={setPage} setSize={value=>{setSize(value);setPage(1)}}/>}</div></Modal>}
+const operationMetrics:Record<string,string>={'In progress':'in_progress','Visits scheduled today':'visits_scheduled_today','Missing required reports':'missing_reports','Follow-ups due today':'followups_today','Overdue follow-ups':'overdue_followups','Tasks due today':'tasks_today','Overdue tasks':'overdue_tasks','Awaiting review':'awaiting_review','Visits recorded today':'visits_today','Daily reports today':'daily_today','Open project issues':'issues'};
+export const DashboardPage:React.FC=()=>{
+ useRoute();const params=new URLSearchParams(window.location.search),today=dayKey();const {data:workspace}=useWorkspace();
+ const from=params.get('from')||monthStart(today),to=params.get('to')||today,branch=params.get('branch')||'all',employee=params.get('employee')||'all',department=params.get('department')||'';
+ const [revision,setRevision]=useState(0),[metric,setMetric]=useState(''),[drillFilters,setDrillFilters]=useState<Data>({}),[severity,setSeverity]=useState('all'),[alertKind,setAlertKind]=useState('all'),[category,setCategory]=useState('all'),[timelinePage,setTimelinePage]=useState(1),[timelineSize,setTimelineSize]=useState(15);
+ const query={from,to,branch,employee,department};const chat=useChat();
+ const performance=usePanel('',{...query,group:'all',sort:'-tasks_approved',page_size:15},revision,'reports/performance'),inbox=usePanel('',{page_size:5},revision,'notifications');
+ const overview=usePanel('overview',query,revision),sales=usePanel('sales',query,revision),crm=usePanel('crm',query,revision),projects=usePanel('projects',query,revision),operations=usePanel('operations',query,revision),customers=usePanel('customers',query,revision),communications=usePanel('communications',query,revision),timeline=usePanel('timeline',{...query,category,page:timelinePage,page_size:timelineSize},revision);
+ function drill(key:string,extra:Data={}){setDrillFilters(extra);setMetric(key)}
+ function filter(patch:Data){const p=new URLSearchParams(window.location.search);Object.entries(patch).forEach(([key,value])=>value?p.set(key,String(value)):p.delete(key));visitUrl('/dashboard?'+p.toString());setTimelinePage(1)}
+ function preset(value:string){let a=today,b=today;const year=Number(today.slice(0,4)),month=Number(today.slice(5,7));if(value==='yesterday')a=b=addDays(today,-1);if(value==='week')a=weekStart(today);if(value==='lastweek'){a=addDays(weekStart(today),-7);b=addDays(weekStart(today),-1)}if(value==='month')a=monthStart(today);if(value==='lastmonth'){b=addDays(monthStart(today),-1);a=monthStart(b)}if(value==='quarter')a=`${year}-${String(Math.floor((month-1)/3)*3+1).padStart(2,'0')}-01`;if(value==='year')a=`${year}-01-01`;filter({from:a,to:b,preset:value})}
+ return <div className="space-y-5"><PageHeader title="Dashboard" description={overview.data?.scope} actions={<Button size="sm" onClick={()=>setRevision(v=>v+1)}>Refresh</Button>}/>
+ <div className="bg-white rounded-xl border p-3 flex flex-wrap gap-3 items-end"><label className="text-xs">Period<select aria-label="Dashboard period" className={filterControlClass+' block mt-1'} value={params.get('preset')||'custom'} onChange={e=>e.target.value==='custom'?filter({preset:'custom'}):preset(e.target.value)}>{[['today','Today'],['yesterday','Yesterday'],['week','This week'],['lastweek','Last week'],['month','This month'],['lastmonth','Last month'],['quarter','This quarter'],['year','This year'],['custom','Custom']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+ {(['from','to'] as const).map(key=><label key={key} className="text-xs">{key==='from'?'From':'To'}<input type="date" aria-label={key==='from'?'From date':'To date'} className={filterControlClass+' block mt-1'} value={key==='from'?from:to} onChange={e=>filter({[key]:e.target.value,preset:'custom'})}/></label>)}
+ <label className="text-xs">Branch<select aria-label="Dashboard branch" className={filterControlClass+' block mt-1'} value={branch} onChange={e=>filter({branch:e.target.value,employee:'all'})}><option value="all">All permitted branches</option>{workspace?.branches.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+ <label className="text-xs">Department<select aria-label="Dashboard department" className={filterControlClass+' block mt-1'} value={department} onChange={e=>filter({department:e.target.value,employee:'all'})}><option value="">All departments</option>{overview.data?.departments?.map((d:string)=><option key={d}>{d}</option>)}</select></label>
+ <label className="text-xs">Employee<select aria-label="Dashboard employee" className={filterControlClass+' block mt-1'} value={employee} onChange={e=>filter({employee:e.target.value})}><option value="all">All permitted employees</option>{workspace?.employees.filter(e=>branch==='all'||String(e.branch_id)===branch).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label></div>
+ <Notice error={overview.error}/>{overview.loading?<p role="status">Loading dashboard...</p>:<div className="grid grid-cols-2 lg:grid-cols-5 gap-3">{overview.data?.cards?.map((card:Data)=><button key={card.key} onClick={()=>drill(card.key)} className="rounded-xl border bg-white text-left p-4 hover:border-teal-600"><p className="text-xs text-slate-600">{card.label}</p><strong className="block text-xl mt-2 break-words">{card.value}</strong><span className="text-xs text-slate-500">{card.previous===null?'Current':`Previous ${card.previous}${card.change===null?'':` · ${Number(card.change)>0?'+':''}${card.change}%`}`}</span></button>)}</div>}
+ <Panel title="Today & current backlog" state={operations}>{d=><><div className="grid grid-cols-2 md:grid-cols-4 gap-3">{Object.entries(d.counts).map(([name,value])=><button key={name} disabled={!operationMetrics[name]} onClick={()=>drill(operationMetrics[name])} className="rounded bg-slate-50 p-3 text-left"><span className="text-xs text-slate-600">{name}</span><strong className="block text-lg">{String(value)}</strong></button>)}</div><p className="text-xs text-slate-500">{d.today} · Current backlog includes earlier dates. Required reports use calendar days.</p></>}</Panel>
+ <BusinessCalendar compact refreshToken={revision} globalFilters={{branch,employee,department}}/>
+ <div className="grid lg:grid-cols-2 gap-5"><Panel title="Recorded sales · NPR" state={sales}>{d=><><strong>NPR {d.total} <span className="text-xs font-normal text-slate-500">· {d.count} sales</span></strong><Trend rows={d.trend}/><Bars rows={d.branches} onSelect={r=>drill('sales',{branch:new URL(r.url,window.location.origin).searchParams.get('branch')})}/><h3 className="text-xs font-semibold">Product / category involvement</h3><Bars rows={d.categories} onSelect={r=>drill('sales',{category:r.label})}/><p className="text-xs text-slate-500">Category counts can overlap. Revenue allocation is unavailable.</p></>}</Panel>
+ <Panel title="Inquiry pipeline & follow-ups" state={crm}>{d=><><Bars rows={d.stages} onSelect={r=>drill('inquiries',{status:r.label})}/><p className="text-sm">Finalized conversion: <strong>{d.conversion.rate===null?'Unavailable':d.conversion.rate+'%'}</strong> · {d.conversion.won} won / {d.conversion.won+d.conversion.lost} finalized</p><h3 className="text-xs font-semibold">Inquiry sources</h3><Bars rows={d.sources} onSelect={r=>drill('inquiries',{source:r.label})}/><h3 className="text-xs font-semibold">Follow-up status</h3><Bars rows={d.followups.statuses} onSelect={r=>drill('followups',{status:r.label})}/><p className="text-xs">Completion: {d.followups.completion_rate===null?'—':d.followups.completion_rate+'%'} · Rescheduled: {d.followups.rescheduled}</p><Bars rows={d.followups.outcomes} onSelect={r=>drill('followups',{outcome:r.label})}/><p className="text-xs text-slate-500">{d.basis}</p></>}</Panel>
+ <Panel title="Project health" state={projects}>{d=><>{d.health_truncated&&<p className="text-xs text-amber-700">Partial health summary: first 501 projects.</p>}<Bars rows={d.health} onSelect={r=>drill('projects',{health:r.label})}/><LiveTable rows={d.attention} loading={false} error="" columns={[{label:'Project',cell:(r:Data)=><Link url={r.url}>{r.name}</Link>},{label:'Customer',cell:(r:Data)=>r.customer},{label:'Phase',cell:(r:Data)=>r.phase},{label:'Health',cell:(r:Data)=>r.health},{label:'Deadline',cell:(r:Data)=>r.deadline||'—'},{label:'Issues',cell:(r:Data)=>r.issues},{label:'Approved tasks',cell:(r:Data)=>r.progress===null?'—':r.progress+'%'}]}/><p className="text-xs text-slate-500">{d.basis}</p><Link url="/reports/performance">Employee performance report ?</Link></>}</Panel>
+ <Panel title="Attention required" state={operations}>{d=><><div className="flex gap-2 flex-wrap"><select aria-label="Alert priority" className={filterControlClass} value={severity} onChange={e=>setSeverity(e.target.value)}>{['all','Critical','High','Normal'].map(v=><option key={v} value={v}>{v==='all'?'All priorities':v}</option>)}</select><select aria-label="Alert type" className={filterControlClass} value={alertKind} onChange={e=>setAlertKind(e.target.value)}>{['all',...new Set<string>(d.alerts.map((a:Data)=>a.kind))].map(v=><option key={v} value={v}>{v==='all'?'All types':v}</option>)}</select></div>{d.alerts.filter((a:Data)=>(severity==='all'||a.severity===severity)&&(alertKind==='all'||a.kind===alertKind)).map((a:Data)=><div key={a.kind+a.id} className="border-b py-2 text-xs"><div className="flex justify-between gap-2"><Link url={a.url}>{a.title}</Link><strong className={a.severity==='Critical'?'text-red-700':'text-amber-700'}>{a.severity}</strong></div><p>{a.kind} · {a.customer} · {a.employee}</p><p className="text-slate-500">{a.due} · {a.next_action}</p></div>)}{!d.alerts.length&&<p className="text-sm text-slate-500">No alerts.</p>}{!!d.missing.length&&<><h3 className="text-xs font-semibold">Required daily reports missing</h3>{d.missing.map((e:Data)=><div key={e.id}><Link url={e.url}>{e.name}</Link></div>)}</>}</>}</Panel>
+ <Panel title="Customer intelligence" state={customers}>{d=><><div className="flex gap-5 text-xs"><span>Repeat buyers <strong>{d.repeat_customers}</strong></span><span>Multiple inquiries <strong>{d.multiple_inquiries}</strong></span><span>Lost opportunities <strong>{d.lost_opportunities}</strong></span></div>{[['recent','New customers'],['active','Most active customers']].map(([key,title])=><div key={key}><h3 className="text-xs font-semibold my-2">{title}</h3><LiveTable rows={d[key]} loading={false} error="" columns={[{label:'Customer',cell:(r:Data)=><Link url={r.url}>{r.name}</Link>},{label:'Mobile',cell:(r:Data)=>r.mobile},{label:'Activities',cell:(r:Data)=>r.activities},{label:'Inquiries',cell:(r:Data)=>r.inquiries},{label:'Active projects',cell:(r:Data)=>r.projects}]}/></div>)}</>}</Panel>
+ <Panel title="Employee performance" state={performance}>{d=><><LiveTable rows={d.results} loading={false} error="" columns={[{label:'Employee',cell:(r:Data)=><Link url={'/reports/performance?'+new URLSearchParams({...query,employee:String(r.id)}).toString()}>{r.employee}</Link>},...([['tasks_approved','Approved'],['tasks_returned','Returned'],['tasks_overdue','Overdue'],['site_visits','Visits'],['followups_completed','Follow-ups completed'],['conversion_rate','Conversion %'],['sales_value','Sales involvement NPR']] as const).map(([key,label])=>({label,cell:(r:Data)=>r[key]??'Unavailable'}))]}/><p className="text-xs text-slate-500">Current team attribution. Shared sales involvement must not be added across employees. No quality score is inferred.</p><Link url={'/reports/performance?'+new URLSearchParams(query).toString()}>Full employee performance report</Link></>}</Panel>
+ <Panel title="My inbox" state={inbox}>{d=><><p className="text-sm">Unread notifications: <strong>{d.unread_count??0}</strong> ? Unread chats: <strong>{chat.unreadCount}</strong></p>{d.results.map((r:Data)=><p key={r.id} className="text-xs"><Link url={r.url||'/notifications'}>{r.title}</Link></p>)}<Link url="/notifications">All notifications</Link><p className="text-xs text-slate-500">Personal inbox ? all dates</p></>}</Panel>
+ <Panel title="Communications" state={communications}>{d=><>{d.sms_available?<><Bars rows={d.statuses}/><p className="text-xs text-slate-500">Gateway acceptance is not confirmed delivery. SMS totals follow branch and period filters.</p>{d.campaigns.map((c:Data)=><p key={c.id} className="text-sm"><Link url={c.url}>{c.title}</Link></p>)}</>:<p className="text-sm text-slate-500">SMS administration requires organization access.</p>}<div className="flex gap-5 text-sm"><Link url="/notifications">My notifications</Link><Link url="/chat">Team inbox</Link></div></>}</Panel></div>
+ <Panel title="Activity timeline" state={timeline}>{d=><><select aria-label="Timeline category" className={filterControlClass} value={category} onChange={e=>{setCategory(e.target.value);setTimelinePage(1)}}>{['all','CRM','Sales','Tasks','Projects','Employees','Documents','Forms','Communications'].map(v=><option key={v} value={v}>{v==='all'?'All activity':v}</option>)}</select><div className="divide-y">{d.results.map((r:Data)=><div key={r.id} className="flex flex-wrap justify-between gap-2 py-3 text-xs"><span><strong>{r.kind}</strong> · <Link url={r.url}>{r.title}</Link> · {r.actor}</span><time>{new Date(r.date).toLocaleString('en-GB',{timeZone:'Asia/Kathmandu'})}</time></div>)}</div>{!d.results.length&&<p className="text-sm text-slate-500">No activity in this period.</p>}<ServerPagination data={d as any} setPage={setTimelinePage} setSize={value=>{setTimelineSize(value);setTimelinePage(1)}}/><p className="text-xs text-slate-500">{d.basis}</p></>}</Panel>
+ <section className="rounded-xl border bg-white p-4"><h2 className="font-semibold text-sm mb-3">Unavailable metrics</h2><div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">{[
+ ['Attendance / leave / payroll','Coming soon','Attendance, leave and payroll records required.'],
+ ['Targets & commissions','Coming soon','Dated targets and revenue allocation required.'],
+ ['Invoices / collections / inventory / delivery','Coming soon','Accounting, stock and fulfillment records required.'],
+ ['Category revenue','Data not available','Priced sale lines required. Category counts are available above.'],
+ ['Quality / response time / stage duration','Data not available','Scoring rules and complete timestamp histories required.'],
+ ['Holidays & configurable permissions','Partially available','Settings UI exists; server policy and holiday-aware reporting pending.'],
+ ['Inquiry board & reassignment history','Partially available','Stage reporting exists; Kanban and assignment audit pending.'],
+ ['SMS preferences / recurrence / delivery','Partially available','Scheduled messages exist; opt-outs, advanced recurrence and delivery callbacks pending.'],
+ ['Escalation rules','Partially available','Overdue alerts exist; configurable SLAs and holiday rules pending.']
+ ].map(([title,status,detail])=><div key={title} className="rounded-lg border border-slate-100 p-3 text-xs"><strong className="block text-slate-800">{title}</strong><span className="inline-block rounded bg-slate-100 px-2 py-0.5 my-1 text-slate-600">{status}</span><p className="text-slate-500">{detail}</p></div>)}</div></section>
+ {metric&&<Drilldown metric={metric} query={{...query,...drillFilters}} onClose={()=>setMetric('')}/>}</div>
+};

@@ -2,7 +2,6 @@ import React,{useEffect,useState} from 'react';
 import {get,mutate,Directory} from '../api/workspace';
 import {FormRecord,FormSchema,FormField,fieldTypes,targets,choiceTypes,numericTypes,multiTypes,layoutTypes,initialAnswers} from '../api/customForms';
 import {useRoute,visitUrl} from '../navigation';
-import {useWorkspace} from '../context/WorkspaceContext';
 import {PageHeader} from '../components/ui/PageHeader';
 import {Button} from '../components/ui/Button';
 import {Modal} from '../components/ui/Modal';
@@ -18,15 +17,34 @@ export function CustomFormsPage({reportsOnly=false}:{reportsOnly?:boolean}){
  return <FormDirectory reportsOnly={reportsOnly}/>;
 }
 function FormDirectory({reportsOnly}:{reportsOnly:boolean}){
- useRoute();const params=new URLSearchParams(window.location.search),contextTarget=params.get('target')||'',contextRecord=params.get('record')||'',contextBranch=params.get('branch')||'';
- const {data:workspace}=useWorkspace();const manage=!!workspace?.permissions.manage_branches;
+ useRoute();
+ const params=new URLSearchParams(window.location.search),contextTarget=params.get('target')||'',contextRecord=params.get('record')||'',contextBranch=params.get('branch')||'';
+ const ready=!reportsOnly&&params.get('view')==='fill';
  const [search,setSearch]=useState(''),[target,setTarget]=useState(contextTarget),[status,setStatus]=useState(''),[page,setPage]=useState(1),[size,setSize]=useState(15),[open,setOpen]=useState(false),[name,setName]=useState(''),[newTarget,setNewTarget]=useState('general'),[busy,setBusy]=useState(false),[error,setError]=useState('');
- useEffect(()=>{setTarget(contextTarget);setPage(1)},[contextTarget]);
- const directory=useDirectory<FormRecord>('custom-forms',{search,target,status,page,page_size:size,...(reportsOnly?{published:'true'}:{})});
+ useEffect(()=>{setTarget(contextTarget);setPage(1)},[contextTarget,ready,reportsOnly]);
+ const directory=useDirectory<FormRecord>('custom-forms',{search,target,status:ready?'':status,page,page_size:size,...(reportsOnly?{published:'true'}:ready?{available:'true'}:{})});
+ const manage=!!(directory.data as Directory<FormRecord>&{can_design?:boolean}).can_design;
+ function directoryView(fill:boolean){const next=new URLSearchParams(window.location.search);if(fill)next.set('view','fill');else next.delete('view');setStatus('');setPage(1);visitUrl('/forms'+(next.size?'?'+next.toString():''))}
+ function entryUrl(row:FormRecord){const query=new URLSearchParams();if(contextTarget===row.target&&contextRecord){query.set('record',contextRecord);if(contextBranch)query.set('branch',contextBranch)}return `/forms/${row.id}/new`+(query.size?'?'+query.toString():'')}
  async function create(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const result=await mutate<FormRecord>('custom-forms',{schema:{name,target:newTarget,columns:4,fields:[]}});visitUrl(`/forms/${result.id}/design`)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
- return <div className="space-y-4"><PageHeader title={reportsOnly?'Custom Form Reports':'Custom Forms'} actions={manage&&!reportsOnly?<Button onClick={()=>{setOpen(true);setName('');setError('')}}>Add form</Button>:undefined}/>
-  <FilterCard><TextField label="Search forms" value={search} onChange={value=>{setSearch(value);setPage(1)}}/><Choice label="Record type" value={target} onChange={value=>{setTarget(value);setPage(1)}} options={targets} all/><Choice label="Form status" value={status} onChange={value=>{setStatus(value);setPage(1)}} options={['Draft','Published','Archived'].map(value=>[value,value])} all/><Button onClick={()=>{setSearch('');setTarget('');setStatus('');setPage(1)}}>Clear filters</Button><Button onClick={directory.reload}>Refresh</Button></FilterCard>
-  <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[{label:'Form',cell:row=>row.name},{label:'Record type',cell:row=>targets.find(([key])=>key===row.target)?.[1]||row.target},{label:'Status',cell:row=>!row.active?'Archived':row.published_version?row.draft_changes?'Unpublished changes':'Published':'Draft'},{label:'Version',cell:row=>row.published_number||'—'},{label:'Fields',cell:row=>row.field_count},{label:'Updated',cell:row=>new Date(row.updated_at).toLocaleString()},{label:'Actions',cell:row=><div className="flex flex-wrap gap-2">{row.active&&row.published_version&&!reportsOnly&&<Button size="sm" onClick={()=>visitUrl(`/forms/${row.id}/new`+(contextTarget===row.target&&contextRecord?`?record=${contextRecord}&branch=${contextBranch}`:''))}>Fill form</Button>}{row.published_version&&<Button size="sm" onClick={()=>visitUrl(`/forms/${row.id}/report`)}>Report</Button>}{manage&&!reportsOnly&&<Button size="sm" onClick={()=>visitUrl(`/forms/${row.id}/design`)}>Design</Button>}</div>} ]}/><ServerPagination data={directory.data} setPage={setPage} setSize={value=>{setSize(value);setPage(1)}}/>
+ return <div className="space-y-4">
+  <PageHeader title={reportsOnly?'Custom Form Reports':'Custom Forms'} actions={manage&&!reportsOnly?<Button onClick={()=>{setOpen(true);setName('');setError('')}}>Add form</Button>:undefined}/>
+  <nav aria-label="Custom form actions" className="flex flex-wrap gap-2">
+   <Button variant={!reportsOnly&&!ready?'primary':'secondary'} onClick={()=>directoryView(false)}>All forms</Button>
+   <Button variant={ready?'primary':'secondary'} onClick={()=>directoryView(true)}>Ready to fill</Button>
+   <Button variant={reportsOnly?'primary':'secondary'} onClick={()=>visitUrl('/reports/custom-forms')}>View reports</Button>
+  </nav>
+  <FilterCard><TextField label="Search forms" value={search} onChange={value=>{setSearch(value);setPage(1)}}/><Choice label="Record type" value={target} onChange={value=>{setTarget(value);setPage(1)}} options={targets} all/>{!ready&&<Choice label="Form status" value={status} onChange={value=>{setStatus(value);setPage(1)}} options={['Draft','Published','Archived'].map(value=>[value,value])} all/>}<Button onClick={()=>{setSearch('');setTarget('');setStatus('');setPage(1)}}>Clear filters</Button><Button onClick={directory.reload}>Refresh</Button></FilterCard>
+  <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[
+   {label:'Form',cell:row=>row.active&&row.published_version?<a className="text-teal-800 font-medium hover:underline" href={entryUrl(row)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey){e.preventDefault();visitUrl(entryUrl(row))}}}>{row.name}</a>:row.name},
+   {label:'Actions',cell:row=><div className="flex flex-wrap gap-2">{row.active&&row.published_version&&<Button size="sm" variant="primary" onClick={()=>visitUrl(entryUrl(row))}>Fill form</Button>}{row.published_version&&<Button size="sm" onClick={()=>visitUrl(`/forms/${row.id}/report`)}>View report</Button>}{row.can_design&&!reportsOnly&&<Button size="sm" onClick={()=>visitUrl(`/forms/${row.id}/design`)}>Design</Button>}{row.active&&!row.published_version&&<span className="text-xs text-slate-500">Publish to enable entries</span>}</div>},
+   {label:'Record type',cell:row=>targets.find(([key])=>key===row.target)?.[1]||row.target},
+   {label:'Status',cell:row=>!row.active?'Archived':row.published_version?row.draft_changes?'Unpublished changes':'Published':'Draft'},
+   {label:'Version',cell:row=>row.published_number||'?'},
+   {label:'Fields',cell:row=>row.field_count},
+   {label:'Updated',cell:row=>new Date(row.updated_at).toLocaleString()}
+  ]}/>
+  <ServerPagination data={directory.data} setPage={setPage} setSize={value=>{setSize(value);setPage(1)}}/>
   <Modal open={open} onClose={()=>!busy&&setOpen(false)} title="Add form"><form onSubmit={create} className="space-y-4"><TextField label="Form name" value={name} onChange={setName} required/><Choice label="Link to" value={newTarget} onChange={setNewTarget} options={targets}/><Notice error={error}/><Button type="submit" disabled={busy}>Create form</Button></form></Modal>
  </div>;
 }
@@ -41,7 +59,8 @@ function FormDesigner({id}:{id:number}){
  function move(index:number,delta:number){setSchema(current=>{if(!current)return current;const fields=[...current.fields];[fields[index],fields[index+delta]]=[fields[index+delta],fields[index]];return {...current,fields}})}
  function add(){setFieldIndex(-1);setField({key:'f_'+crypto.randomUUID().replaceAll('-',''),label:'',type:'text',span:1,required:false,report_column:true,filterable:false,sortable:false,new_row:false,max_length:500,max_files:1})}
  async function save(action:string){if(!schema||!record)return;setBusy(true);setError('');setMessage('');try{const result=await mutate<FormRecord>(`custom-forms/${id}`,{action,revision:record.revision,schema});setRecord(result);setSchema(result.draft!);setMessage(action==='publish'?'Published.':'Saved.')}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
- return <div className="space-y-4"><PageHeader title={record.name} actions={<div className="flex gap-2 flex-wrap"><Button onClick={()=>visitUrl('/forms')}>All forms</Button><Button onClick={()=>setPreview(true)}>Preview</Button><Button disabled={busy} onClick={()=>{setSchema(record.draft||record.schema!);setError('');setMessage('')}}>Cancel changes</Button><Button disabled={busy} onClick={()=>void save('save')}>Save draft</Button><Button disabled={busy||!record.active} onClick={()=>void save('publish')}>Publish</Button><Button disabled={busy} onClick={()=>void save(record.active?'archive':'restore')}>{record.active?'Archive':'Restore'}</Button></div>}/>
+ return <div className="space-y-4"><PageHeader title={record.name} actions={<div className="flex gap-2 flex-wrap"><Button onClick={()=>visitUrl('/forms')}>All forms</Button>{record.active&&record.published_version&&<Button variant="primary" disabled={busy} onClick={()=>visitUrl(`/forms/${id}/new`)}>Fill form</Button>}{record.published_version&&<Button disabled={busy} onClick={()=>visitUrl(`/forms/${id}/report`)}>View report</Button>}<Button onClick={()=>setPreview(true)}>Preview</Button><Button disabled={busy} onClick={()=>{setSchema(record.draft||record.schema!);setError('');setMessage('')}}>Cancel changes</Button><Button disabled={busy} onClick={()=>void save('save')}>Save draft</Button><Button disabled={busy||!record.active} onClick={()=>void save('publish')}>Publish</Button><Button disabled={busy} onClick={()=>void save(record.active?'archive':'restore')}>{record.active?'Archive':'Restore'}</Button></div>}/>
+  {!record.published_version&&<p className="text-xs text-slate-500">Publish the form, then use Fill form to add entries and View report to see submissions.</p>}
   <section className="grid sm:grid-cols-3 gap-4 bg-white border rounded p-4"><TextField label="Form name" value={schema.name} onChange={name=>setSchema({...schema,name})}/><Choice label="Link to" value={schema.target} onChange={target=>{if(!record.published_version)setSchema({...schema,target})}} options={record.published_version?targets.filter(([key])=>key===schema.target):targets}/><Choice label="Columns per row" value={String(schema.columns)} onChange={value=>{const columns=Number(value);setSchema({...schema,columns,fields:schema.fields.map(field=>({...field,span:Math.min(field.span,columns)}))})}} options={[1,2,3,4,5].map(value=>[String(value),String(value)])}/></section>
   <Notice error={error}/>{message&&<p role="status" className="text-xs text-green-700">{message}</p>}
   <div className="flex justify-between"><Button onClick={add} disabled={schema.fields.length>=100}>Add field</Button><span className="text-xs text-slate-500">{schema.fields.length} fields · Version {record.published_number||'—'}</span></div>

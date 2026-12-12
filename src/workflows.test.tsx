@@ -17,7 +17,7 @@ let work:any,rule:any,messages:any[],queuePaused:boolean;
 const directory=(results:any[])=>({results,count:results.length,page:1,page_size:15,total_pages:1});
 beforeEach(()=>{
   vi.clearAllMocks();window.history.replaceState(null,'','/work');queuePaused=false;
-  work={id:7,title:'Measure kitchen',work_type:'Site visit',priority:'High',status:'Assigned',customer:{id:3,name:'Customer One',mobile:'9800000001'},branch:{id:1,name:'Main'},project:{id:4,name:'Kitchen'},assigned_employee:{id:9,name:'First engineer'},due_at:'2027-01-10T06:00:00Z',location:'Site A',instructions:'Check floor',outcome:'',next_action:'',next_date:null,occurred_at:null,version:0,overdue:false,actions:['start','submit','reassign','cancel'],history:[],attachments:[]};
+  work={id:7,title:'Measure kitchen',work_type:'Site visit',priority:'High',status:'Assigned',customer:{id:3,name:'Customer One',mobile:'9800000001'},branch:{id:1,name:'Main'},project:{id:4,name:'Kitchen'},assigned_employee:{id:9,name:'First engineer'},due_at:'2027-01-10T06:00:00Z',location:'Site A',instructions:'Check floor',outcome:'',next_action:'',next_date:null,occurred_at:null,created_at:'2026-12-10T10:00:00Z',created_by:'Owner',version:0,overdue:false,actions:['start','submit','reassign','cancel'],history:[],attachments:[]};
   rule={trigger:'customer_registered',label:'Customer welcome',audience:'Customer',enabled:false,template:'Welcome {customer}',delay_minutes:0,lead_minutes:60,send_hour:9};messages=[{id:5,trigger:'manual',recipient:'9800000001',recipient_name:'Customer',message:'Hello',scheduled_at:'2027-01-01T06:00:00Z',status:'Pending',detail:''}];
   vi.mocked(get).mockImplementation(async(path:string)=>{
     if(path==='work/7')return {...work} as any;
@@ -68,7 +68,8 @@ it('reassigns work with a required reason and preserves history',async()=>{
   fireEvent.click(screen.getByRole('button',{name:'Confirm reassign'}));
   await screen.findByText('Work updated.');
   expect(mutate).toHaveBeenCalledWith('work/7',expect.objectContaining({action:'reassign',version:0,assigned_employee:'10',notes:'Specialist needed'}));
-  expect(screen.getByText('Specialist needed')).toBeTruthy();
+  fireEvent.click(screen.getByRole('tab',{name:/Activity timeline/}));
+  expect(await screen.findByText('Specialist needed')).toBeTruthy();
 });
 
 it('assigns work from a project detail drawer without navigating away',async()=>{
