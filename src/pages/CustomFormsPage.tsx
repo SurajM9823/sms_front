@@ -13,7 +13,11 @@ import {CustomFormReport} from './CustomFormReport';
 export function CustomFormsPage({reportsOnly=false}:{reportsOnly?:boolean}){
  const route=useRoute();
  if(route.submissionId)return <CustomFormSubmissionPage key={route.submissionId} id={route.submissionId}/>;
- if(route.customFormId){if(route.formMode==='design')return <FormDesigner key={route.customFormId} id={route.customFormId}/>;if(route.formMode==='report')return <CustomFormReport key={route.customFormId} id={route.customFormId}/>;return <CustomFormEntry key={String(route.customFormId)+window.location.search} id={route.customFormId}/>}
+ if(route.customFormId){
+  if(route.formMode==='design')return <FormDesigner key={route.customFormId} id={route.customFormId}/>;
+  if(route.formMode==='report')return <CustomFormReport key={route.customFormId} id={route.customFormId}/>;
+  return <><FormDirectory reportsOnly={reportsOnly}/><CustomFormEntry key={String(route.customFormId)+window.location.search} id={route.customFormId}/></>;
+ }
  return <FormDirectory reportsOnly={reportsOnly}/>;
 }
 function FormDirectory({reportsOnly}:{reportsOnly:boolean}){
