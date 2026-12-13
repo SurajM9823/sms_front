@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {DocumentsPage} from './pages/DocumentsPage';
 import {get,mutate} from './api/workspace';
 
@@ -80,4 +80,35 @@ it('creates a project-linked folder in the selected branch', async () => {
     branch: 1,
     project: 20,
   }));
+});
+
+
+it('copies a folder to the selected destination without changing the browsing folder', async () => {
+  render(<DocumentsPage/>);
+  fireEvent.click(await screen.findByRole('button', {name: 'Copy folder Kitchen'}));
+  await screen.findByRole('navigation', {name: 'Destination folder path'});
+  const confirm = screen.getByRole('button', {name: 'Copy here'});
+  await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(confirm);
+  await waitFor(() => expect(mutate).toHaveBeenCalledWith('documents/transfer', {action: 'copy', items: [{id: 5, kind: 'folder'}], branch: 1, folder: null}));
+});
+
+it('moves selected folders after browsing to the destination', async () => {
+  const destination = {...folder, id: 6, name: 'Archive', customer: null, project: null};
+  vi.mocked(get).mockImplementation(async (path, query) => {
+    if (path === 'documents/catalog') return catalog as any;
+    if (query?.folder === 6) return {...listing, current_folder: destination, breadcrumbs: [{id: 6, name: 'Archive'}], folders: []} as any;
+    return {...listing, folders: [folder, destination]} as any;
+  });
+  render(<DocumentsPage/>);
+  fireEvent.click(await screen.findByLabelText('Select folder Kitchen'));
+  fireEvent.click(screen.getByRole('button', {name: 'Move', exact: true}));
+  const dialog = screen.getByRole('dialog');
+  const destinationButton = await within(dialog).findByRole('button', {name: 'Archive', exact: true});
+  fireEvent.click(destinationButton);
+  await waitFor(() => expect(get).toHaveBeenCalledWith('documents', expect.objectContaining({folder: 6}), expect.any(AbortSignal)));
+  const confirm = within(dialog).getByRole('button', {name: 'Move here'});
+  await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(confirm);
+  await waitFor(() => expect(mutate).toHaveBeenCalledWith('documents/transfer', {action: 'move', items: [{id: 5, kind: 'folder'}], branch: 1, folder: 6}));
 });

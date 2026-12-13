@@ -14,6 +14,18 @@ beforeEach(()=>{window.history.replaceState(null,'','/');vi.clearAllMocks();proj
  vi.mocked(mutate).mockImplementation(async(path:string,data:any)=>{if(path==='projects/1'){project={...project,...data,customer:project.customer,branch:project.branch,assigned_employee:{id:9,name:'Site engineer'},stage_id:data.stage,stage:catalog.stages.find(x=>x.id===data.stage)?.name};}if(path==='projects/1/stage'){project.stage=data.stage;project.stage_history=[{id:1,from_stage:'Planning',to_stage:data.stage,reason:data.reason,changed_at:'2026-12-11T00:00:00Z'}]}return project});
 });
 afterEach(cleanup);
+it('adds a project using searchable customer and assigned-employee fields',async()=>{
+ render(<ProjectsPage/>);fireEvent.click(await screen.findByRole('button',{name:'Add project'}));
+ fireEvent.change(screen.getByLabelText('Project name'),{target:{value:'Bathroom renovation'}});
+ fireEvent.focus(screen.getByLabelText('Customer'));
+ fireEvent.click(await screen.findByRole('option',{name:/Customer One/}));
+ fireEvent.focus(screen.getByLabelText('Assigned employee'));
+ fireEvent.click(await screen.findByRole('option',{name:'Site engineer'}));
+ fireEvent.click(screen.getByRole('button',{name:'Save project'}));
+ await screen.findByText('Project saved.');
+ expect(mutate).toHaveBeenCalledWith('projects',expect.objectContaining({name:'Bathroom renovation',customer:3,assigned_employee:9,branch:1}));
+});
+
 it('opens a full detail view, cancels edits, then saves fields and assignment',async()=>{
  render(<ProjectsPage/>);fireEvent.click(await screen.findByRole('button',{name:'Kitchen'}));
  await screen.findByRole('heading',{name:'Project information'});expect(screen.queryByRole('dialog')).toBeNull();

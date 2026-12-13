@@ -21,7 +21,7 @@ import {projectCustomers} from '../components/ProjectForm';
 import {SearchSelect} from '../components/ui/SearchSelect';
 import {SiteLocationPicker} from '../components/SiteLocationPicker';
 
-export const workTypes = ['Site visit', 'Measurement', 'Meeting', 'Quotation', 'Project issue', 'Office task', 'Other'];
+export const workTypes = ['Site visit', 'Measurement', 'Meeting', 'Quotation', 'Project issue', 'Office task', 'General work', 'Calendar event', 'Other'];
 export const workStatuses = ['Assigned', 'In Progress', 'Submitted', 'Approved', 'Returned', 'Cancelled'];
 export interface WorkRecord {
   id: number; title: string; work_type: string; priority: string; status: string;

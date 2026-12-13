@@ -1,5 +1,7 @@
 import React, {FormEvent, useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Download, File, FilePlus2, Folder, FolderOpen, LayoutGrid, List, Pencil, Search, Trash2, Upload, X} from 'lucide-react';
+import {Copy, Move, Download, File, FilePlus2, Folder, FolderOpen, LayoutGrid, List, Pencil, Search, Trash2, Upload, X} from 'lucide-react';
+import {Modal} from '../components/ui/Modal';
+import {Button} from '../components/ui/Button';
 import {csrfToken} from '../api/auth';
 import {get, mutate, url} from '../api/workspace';
 
@@ -56,6 +58,8 @@ function formatSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+type TransferItem = {id: number; kind: 'file' | 'folder'; name: string; can_manage: boolean};
+
 export function DocumentsPage() {
   const [catalog, setCatalog] = useState<DocumentCatalog | null>(null);
   const [listing, setListing] = useState<DocumentListing | null>(null);
@@ -76,6 +80,41 @@ export function DocumentsPage() {
   const [folderProject, setFolderProject] = useState('');
   const [uploadFiles, setUploadFiles] = useState<File[]>([]);
   const uploadInput = useRef<HTMLInputElement>(null);
+
+  const [selected, setSelected] = useState<TransferItem[]>([]);
+  const [transfer, setTransfer] = useState<{action: 'copy' | 'move'; items: TransferItem[]} | null>(null);
+  const [destinationBranch, setDestinationBranch] = useState('');
+  const [destinationFolder, setDestinationFolder] = useState<number | null>(null);
+  const [destination, setDestination] = useState<DocumentListing | null>(null);
+  const [destinationLoading, setDestinationLoading] = useState(false);
+  const [transferError, setTransferError] = useState('');
+  useEffect(() => {setSelected([]);}, [folderId, branchFilter, page, search, categoryFilter]);
+  useEffect(() => {
+    if (!transfer || !destinationBranch) return;
+    const controller = new AbortController();
+    setDestinationLoading(true); setTransferError(''); setDestination(null);
+    get<DocumentListing>('documents', {branch: destinationBranch, folder: destinationFolder ?? '', page_size: 1}, controller.signal)
+      .then(result => {if (!controller.signal.aborted) setDestination(result);})
+      .catch(reason => {if (!controller.signal.aborted) setTransferError(reason.message);})
+      .finally(() => {if (!controller.signal.aborted) setDestinationLoading(false);});
+    return () => controller.abort();
+  }, [transfer, destinationBranch, destinationFolder]);
+  function toggleSelection(item: TransferItem) {
+    setSelected(rows => rows.some(row => row.id === item.id && row.kind === item.kind) ? rows.filter(row => row.id !== item.id || row.kind !== item.kind) : [...rows, item]);
+  }
+  function beginTransfer(action: 'copy' | 'move', items: TransferItem[]) {
+    setTransfer({action, items}); setDestinationBranch(String(selectedFolder?.branch.id || (branchFilter !== 'all' ? branchFilter : targetBranch)));
+    setDestinationFolder(folderId); setTransferError('');
+  }
+  async function confirmTransfer() {
+    if (!transfer || !destinationBranch || !destination || busy) return;
+    setBusy(true); setTransferError('');
+    try {
+      await mutate('documents/transfer', {action: transfer.action, items: transfer.items.map(({id, kind}) => ({id, kind})), branch: Number(destinationBranch), folder: destinationFolder});
+      setTransfer(null); setSelected([]); await refresh();
+    } catch (reason) {setTransferError(reason instanceof Error ? reason.message : 'Unable to transfer documents.');}
+    finally {setBusy(false);}
+  }
 
   const activeBranches = useMemo(
     () => (catalog?.branches || []).filter(branch => branch.status === 'Active'),
@@ -415,11 +454,17 @@ export function DocumentsPage() {
           </button>
         </form>
 
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2 text-xs">
+          <label className="flex items-center gap-2"><input type="checkbox" aria-label="Select all documents and folders" disabled={loading || !(listing?.folders.length || listing?.documents.length)} checked={!!selected.length && selected.length === (listing?.folders.length || 0)+(listing?.documents.length || 0)} onChange={event => setSelected(event.target.checked ? [...(listing?.folders || []).map(folder => ({id: folder.id, kind: 'folder' as const, name: folder.name, can_manage: folder.can_manage})), ...(listing?.documents || []).map(file => ({id: file.id, kind: 'file' as const, name: file.name, can_manage: file.can_manage}))] : [])}/>{selected.length ? `${selected.length} selected` : 'Select files or folders'}</label>
+          <Button size="sm" disabled={!selected.length || busy} onClick={() => beginTransfer('copy', selected)}><Copy className="h-3.5 w-3.5"/> Copy</Button>
+          <Button size="sm" disabled={!selected.length || busy || selected.some(row => !row.can_manage)} onClick={() => beginTransfer('move', selected)}><Move className="h-3.5 w-3.5"/> Move</Button>
+        </div>
         <div aria-busy={loading}>
           {!!listing?.folders.length && (
             <div className={viewMode === 'grid' ? 'grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3' : 'divide-y divide-slate-100'}>
               {listing.folders.map(folder => (
                 <div key={folder.id} className={`flex items-center gap-3 ${viewMode === 'grid' ? 'rounded-lg border border-slate-200 p-4 hover:bg-slate-50' : 'px-4 py-3 hover:bg-slate-50'}`}>
+                  <input type="checkbox" aria-label={`Select folder ${folder.name}`} checked={selected.some(row => row.kind === 'folder' && row.id === folder.id)} onChange={() => toggleSelection({id: folder.id, kind: 'folder', name: folder.name, can_manage: folder.can_manage})}/>
                   <FolderOpen className="h-5 w-5 shrink-0 text-amber-500" />
                   <button type="button" onClick={() => openFolder(folder.id)} className="min-w-0 flex-1 text-left">
                     <span className="block truncate text-sm font-medium text-slate-800">{folder.name}</span>
@@ -427,8 +472,10 @@ export function DocumentsPage() {
                       {folder.project ? `Project · ${folder.project.name}` : folder.customer ? `Customer · ${folder.customer.name}` : folder.branch.name}
                     </span>
                   </button>
+                  <button type="button" title="Copy folder" aria-label={`Copy folder ${folder.name}`} onClick={() => beginTransfer('copy', [{...folder, kind: 'folder'}])} className="p-1.5 text-slate-500 hover:bg-slate-100"><Copy className="h-4 w-4"/></button>
                   {folder.can_manage && (
                     <div className="flex shrink-0 gap-1">
+                      <button type="button" title="Move folder" aria-label={`Move folder ${folder.name}`} onClick={() => beginTransfer('move', [{...folder, kind: 'folder'}])} className="p-1.5 text-slate-500 hover:bg-slate-100"><Move className="h-4 w-4"/></button>
                       <button type="button" aria-label={`Rename ${folder.name}`} onClick={() => void renameFolder(folder)} className="rounded p-2 text-slate-500 hover:bg-slate-200"><Pencil className="h-4 w-4" /></button>
                       <button type="button" aria-label={`Delete ${folder.name}`} onClick={() => void deleteFolder(folder)} className="rounded p-2 text-slate-500 hover:bg-red-50 hover:text-red-700"><Trash2 className="h-4 w-4" /></button>
                     </div>
@@ -441,6 +488,7 @@ export function DocumentsPage() {
             <div className={viewMode === 'grid' ? 'grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3' : 'divide-y divide-slate-100'}>
               {listing.documents.map(document => (
                 <article key={document.id} className={`flex flex-wrap items-center gap-3 ${viewMode === 'grid' ? 'rounded-lg border border-slate-200 p-4 hover:bg-slate-50' : 'px-4 py-3 hover:bg-slate-50'}`}>
+                  <input type="checkbox" aria-label={`Select file ${document.name}`} checked={selected.some(row => row.kind === 'file' && row.id === document.id)} onChange={() => toggleSelection({id: document.id, kind: 'file', name: document.name, can_manage: document.can_manage})}/>
                   <File className="h-5 w-5 shrink-0 text-slate-500" />
                   <div className="min-w-48 flex-1">
                     <p className="break-all text-sm font-medium text-slate-800">{document.name}</p>
@@ -455,8 +503,10 @@ export function DocumentsPage() {
                   <div className="flex items-center gap-3">
                     {document.previewable && <a target="_blank" rel="noreferrer" href={url(`documents/files/${document.id}`, {preview: 1})} className="text-sm text-blue-800 underline">View</a>}
                     <a href={url(`documents/files/${document.id}`)} className="inline-flex items-center gap-1 text-sm text-blue-800 underline"><Download className="h-4 w-4" /> Download</a>
+                    <button type="button" title="Copy file" aria-label={`Copy file ${document.name}`} onClick={() => beginTransfer('copy', [{...document, kind: 'file'}])} className="p-1.5 text-slate-500 hover:bg-slate-100"><Copy className="h-4 w-4"/></button>
                     {document.can_manage && (
                       <>
+                        <button type="button" title="Move file" aria-label={`Move file ${document.name}`} onClick={() => beginTransfer('move', [{...document, kind: 'file'}])} className="p-1.5 text-slate-500 hover:bg-slate-100"><Move className="h-4 w-4"/></button>
                         <button type="button" aria-label={`Rename ${document.name}`} onClick={() => void renameDocument(document)} className="rounded p-1.5 text-slate-500 hover:bg-slate-200"><Pencil className="h-4 w-4" /></button>
                         <button type="button" aria-label={`Delete ${document.name}`} onClick={() => void deleteDocument(document)} className="rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-700"><Trash2 className="h-4 w-4" /></button>
                       </>
@@ -483,6 +533,18 @@ export function DocumentsPage() {
           </div>
         </footer>
       </section>
+      <Modal open={!!transfer} onClose={() => !busy && setTransfer(null)} title={transfer?.action === 'move' ? 'Move items' : 'Copy items'} maxWidthClass="max-w-xl">
+        {transfer && <div className="space-y-3 text-sm">
+          <p>{transfer.action === 'move' ? 'Move' : 'Copy'} {transfer.items.length} item{transfer.items.length === 1 ? '' : 's'} to:</p>
+          <ul className="max-h-24 overflow-y-auto text-xs text-slate-600">{transfer.items.map(item => <li key={`${item.kind}:${item.id}`}>{item.name}{item.kind === 'folder' ? ' (folder and contents)' : ''}</li>)}</ul>
+          <label className="block text-xs font-medium">Destination branch<select aria-label="Destination branch" disabled={busy} className="mt-1 block w-full border rounded p-2" value={destinationBranch} onChange={event => {setDestinationBranch(event.target.value); setDestinationFolder(null);}}>{activeBranches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
+          <nav aria-label="Destination folder path" className="flex flex-wrap gap-2 border rounded p-2 text-xs"><button type="button" disabled={busy} className="text-blue-800 underline" onClick={() => setDestinationFolder(null)}>Root</button>{destination?.breadcrumbs.map(folder => <React.Fragment key={folder.id}><span>/</span><button type="button" disabled={busy} className="text-blue-800 underline" onClick={() => setDestinationFolder(folder.id)}>{folder.name}</button></React.Fragment>)}</nav>
+          <div className="max-h-56 overflow-y-auto border rounded divide-y">{destinationLoading ? <p role="status" className="p-3 text-xs">Loading folders?</p> : destination?.folders.length ? destination.folders.map(folder => <button key={folder.id} type="button" disabled={busy || transfer.items.some(item => item.kind === 'folder' && item.id === folder.id)} className="flex items-center gap-2 p-2 text-left w-full hover:bg-slate-50 disabled:opacity-40" onClick={() => setDestinationFolder(folder.id)}><Folder className="h-4 w-4 text-amber-500"/>{folder.name}</button>) : <p className="p-3 text-xs text-slate-500">No subfolders. Use this folder or choose a parent above.</p>}</div>
+          <p className="text-xs text-slate-500">{transfer.action === 'copy' ? 'Copies keep the originals. Duplicate names receive a copy suffix.' : 'Moves keep the files and change their folder. Existing files are never overwritten.'}</p>
+          {transferError && <p role="alert" className="text-xs text-red-700">{transferError}</p>}
+          <div className="flex justify-end gap-2"><Button disabled={busy} onClick={() => setTransfer(null)}>Cancel</Button><Button variant="primary" disabled={busy || destinationLoading || !destination || !destinationBranch} onClick={() => void confirmTransfer()}>{busy ? 'Working?' : transfer.action === 'move' ? 'Move here' : 'Copy here'}</Button></div>
+        </div>}
+      </Modal>
     </div>
   );
 }

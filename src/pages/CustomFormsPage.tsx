@@ -33,6 +33,7 @@ function FormDirectory({reportsOnly}:{reportsOnly:boolean}){
  async function create(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const result=await mutate<FormRecord>('custom-forms',{schema:{name,target:newTarget,columns:4,fields:[]}});visitUrl(`/forms/${result.id}/design`)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  return <div className="space-y-4">
   <PageHeader title={reportsOnly?'Custom Form Reports':'Custom Forms'} actions={manage&&!reportsOnly?<Button onClick={()=>{setOpen(true);setName('');setError('')}}>Add form</Button>:undefined}/>
+  {!directory.loading&&!directory.error&&!manage&&!reportsOnly&&<p role="status" className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Only the organization owner can create or design custom forms. Sign in with the owner account to add a form.</p>}
   <nav aria-label="Custom form actions" className="flex flex-wrap gap-2">
    <Button variant={!reportsOnly&&!ready?'primary':'secondary'} onClick={()=>directoryView(false)}>All forms</Button>
    <Button variant={ready?'primary':'secondary'} onClick={()=>directoryView(true)}>Ready to fill</Button>

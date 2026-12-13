@@ -2,6 +2,7 @@ import {get,Directory} from '../api/workspace';
 import React from 'react';
 import {useWorkspace} from '../context/WorkspaceContext';
 import {inputBaseClass, textareaBaseClass} from './ui/FormControls';
+import {SearchSelect} from './ui/SearchSelect';
 
 export const statuses=['Planned','Active','On Hold','Completed','Cancelled'];
 export type Catalog={types:{id:number;name:string}[];stages:{id:number;name:string}[]};
@@ -28,9 +29,9 @@ export function ProjectForm({value:f,onChange:set,catalog,customers}:{value:Proj
  return (
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
    {field('name','Project name','text',true)}
-   {select('customer','Customer',customers.map(c=>({...c,name:`${c.name} - ${c.mobile}`})),true)}
+   <SearchSelect label="Customer" required value={f.customer} onChange={customer=>set({...f,customer})} options={customers.map(c=>({id:c.id,name:c.name,detail:c.mobile}))}/>
    {select('branch','Branch',w.data?.branches.filter(b=>b.status!=='Inactive')||[],true)}
-   {select('assigned_employee','Assigned employee',w.data?.employees.filter(e=>String(e.branch_id)===f.branch&&e.status==='Active')||[])}
+   <SearchSelect label="Assigned employee" value={f.assigned_employee} onChange={assigned_employee=>set({...f,assigned_employee})} options={w.data?.employees.filter(e=>String(e.branch_id)===f.branch&&e.status==='Active').map(e=>({id:e.id,name:e.name}))||[]}/>
    {select('project_type','Project type',catalog.types)}
    {select('stage','Phase',catalog.stages)}
    {select('status','Status',statuses.map(s=>({id:s,name:s})),true)}

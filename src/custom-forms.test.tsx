@@ -87,6 +87,7 @@ it('lets employees fill published forms without displaying design actions',async
  await screen.findByRole('button',{name:'Fill form'});
  expect(screen.queryByRole('button',{name:'Design'})).toBeNull();
  expect(screen.queryByRole('button',{name:'Add form'})).toBeNull();
+ expect((await screen.findByRole('status')).textContent).toContain('Only the organization owner can create or design custom forms.');
 });
 
 it('uses the standard form directory with working design, fill and report actions',async()=>{

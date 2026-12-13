@@ -106,3 +106,16 @@ it('fills linked customer, inquiry, employee and map location from a selected pr
     location: 'Market Road', latitude: '27.700012', longitude: '85.3000',
   })));
 },10000);
+
+
+it.each([['general', 'General work'], ['event', 'Calendar event']])('schedules %s without a customer, project or inquiry', async (kind, workType) => {
+  render(<CalendarPage/>);
+  fireEvent.click(await screen.findByRole('button', {name: 'Schedule'}));
+  fireEvent.change(screen.getByLabelText('Schedule type'), {target: {value: kind}});
+  expect(screen.queryByLabelText('Customer (optional)')).toBeNull();
+  expect(screen.queryByLabelText('Inquiry (optional)')).toBeNull();
+  expect(screen.queryByLabelText('Project (optional)')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Title'), {target: {value: 'Team planning'}});
+  fireEvent.click(screen.getByRole('button', {name: 'Save schedule'}));
+  await waitFor(() => expect(mutate).toHaveBeenCalledWith('work', expect.objectContaining({title: 'Team planning', work_type: workType, customer: null, project: null, inquiry: null})));
+});
