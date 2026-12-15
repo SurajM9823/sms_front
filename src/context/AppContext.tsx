@@ -152,10 +152,21 @@ function loadInitialState(user: AuthUser): AppDataState {
     branches: user.branch ? [{id: String(user.branch.id), name: user.branch.name,
       address: '', contactNumber: '', managerName: '', status: 'Active'}] : [],
   });
+  let fallbackGeneralSettings = {
+    ...seed.generalSettings,
+    weeklyHolidayDay: -1,
+    customHolidays: [] as HolidayEntry[],
+  };
   try {
     const raw = localStorage.getItem(storageKey(user));
     if (raw) {
       const parsed = JSON.parse(raw) as AppDataState;
+      if (parsed?.generalSettings && Array.isArray(parsed.generalSettings.customHolidays)) {
+        fallbackGeneralSettings = {
+          ...fallbackGeneralSettings,
+          ...parsed.generalSettings,
+        };
+      }
       if (
         parsed &&
         Array.isArray(parsed.branches) &&
@@ -170,7 +181,17 @@ function loadInitialState(user: AuthUser): AppDataState {
   } catch {
     // Ignore storage read errors and fall back to seed data
   }
-  return applyIdentity({...seed, customers: [], visits: [], sales: [], employees: [], dailyReports: [], fieldReports: [], smsLogs: []});
+  return applyIdentity({
+    ...seed,
+    customers: [],
+    visits: [],
+    sales: [],
+    employees: [],
+    dailyReports: [],
+    fieldReports: [],
+    smsLogs: [],
+    generalSettings: fallbackGeneralSettings,
+  });
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {

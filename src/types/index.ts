@@ -14,6 +14,7 @@ export type NavSection =
   | 'siteVisits'
   | 'projectReports'
   | 'employees'
+  | 'leave'
   | 'branches'
   | 'reports'
   | 'settings';

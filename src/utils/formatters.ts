@@ -91,6 +91,21 @@ export const DAY_OF_WEEK_NAMES = [
   'Saturday',
 ] as const;
 
+export const CANONICAL_WEEKDAYS = [
+  { code: 'sun', label: 'Sunday' },
+  { code: 'mon', label: 'Monday' },
+  { code: 'tue', label: 'Tuesday' },
+  { code: 'wed', label: 'Wednesday' },
+  { code: 'thu', label: 'Thursday' },
+  { code: 'fri', label: 'Friday' },
+  { code: 'sat', label: 'Saturday' },
+] as const;
+
+export function legacyWeekdayToCanonical(day: number): ('sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat')[] {
+  if (!Number.isInteger(day) || day < 0 || day > 6) return [];
+  return [CANONICAL_WEEKDAYS[day].code];
+}
+
 export function getHolidayInfo(
   dateKey: string,
   settings: Pick<GeneralSettings, 'weeklyHolidayDay' | 'customHolidays'>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {ProjectsPage} from './pages/ProjectsPage';
 import {ProjectReportsPage} from './pages/ProjectReportsPage';
 import {get,mutate} from './api/workspace';
@@ -16,12 +16,13 @@ beforeEach(()=>{window.history.replaceState(null,'','/');vi.clearAllMocks();proj
 afterEach(cleanup);
 it('adds a project using searchable customer and assigned-employee fields',async()=>{
  render(<ProjectsPage/>);fireEvent.click(await screen.findByRole('button',{name:'Add project'}));
- fireEvent.change(screen.getByLabelText('Project name'),{target:{value:'Bathroom renovation'}});
- fireEvent.focus(screen.getByLabelText('Customer'));
- fireEvent.click(await screen.findByRole('option',{name:/Customer One/}));
- fireEvent.focus(screen.getByLabelText('Assigned employee'));
- fireEvent.click(await screen.findByRole('option',{name:'Site engineer'}));
- fireEvent.click(screen.getByRole('button',{name:'Save project'}));
+ const dialog=await screen.findByRole('dialog');
+ fireEvent.change(within(dialog).getByLabelText('Project name'),{target:{value:'Bathroom renovation'}});
+ fireEvent.focus(within(dialog).getByLabelText('Customer'));
+ fireEvent.click(await within(dialog).findByRole('option',{name:/Customer One/}));
+ fireEvent.focus(within(dialog).getByLabelText('Assigned employee'));
+ fireEvent.click(await within(dialog).findByRole('option',{name:'Site engineer'}));
+ fireEvent.click(within(dialog).getByRole('button',{name:'Save project'}));
  await screen.findByText('Project saved.');
  expect(mutate).toHaveBeenCalledWith('projects',expect.objectContaining({name:'Bathroom renovation',customer:3,assigned_employee:9,branch:1}));
 });
@@ -32,7 +33,11 @@ it('opens a full detail view, cancels edits, then saves fields and assignment',a
  fireEvent.click(screen.getByRole('button',{name:'Edit project'}));
  fireEvent.change(screen.getByLabelText('Project name'),{target:{value:'Discarded'}});fireEvent.click(screen.getByRole('button',{name:'Cancel edit'}));
  await waitFor(()=>expect(screen.queryByLabelText('Project name')).toBeNull());expect(mutate).not.toHaveBeenCalled();
- fireEvent.click(screen.getByRole('button',{name:'Edit project'}));fireEvent.change(screen.getByLabelText('Project name'),{target:{value:'Updated kitchen'}});fireEvent.change(screen.getByLabelText('Assigned employee'),{target:{value:'9'}});fireEvent.change(screen.getByLabelText('Status'),{target:{value:'Active'}});
+ fireEvent.click(screen.getByRole('button',{name:'Edit project'}));
+ fireEvent.change(screen.getByLabelText('Project name'),{target:{value:'Updated kitchen'}});
+ fireEvent.focus(screen.getByLabelText('Assigned employee'));
+ fireEvent.click(await screen.findByRole('option',{name:'Site engineer'}));
+ fireEvent.change(screen.getByLabelText('Status'),{target:{value:'Active'}});
  fireEvent.click(screen.getByRole('button',{name:'Save changes'}));await screen.findByText('Project saved.');expect(mutate).toHaveBeenCalledWith('projects/1',expect.objectContaining({name:'Updated kitchen',assigned_employee:9,status:'Active'}),'PATCH');expect(screen.getByRole('heading',{name:'Updated kitchen'})).toBeTruthy();
 });
 it('changes phase and renders phase history with customer identity',async()=>{

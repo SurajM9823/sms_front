@@ -3,15 +3,16 @@ import type {NavSection} from './types';
 
 export const pagePaths: Record<NavSection, string> = {
   dashboard: '/dashboard', calendar: '/calendar', chat: '/chat', notifications: '/notifications', documents: '/documents', forms: '/forms', customers: '/customers', sales: '/sales',
-  projects: '/projects', projectReports: '/project-reports', employees: '/employees',
+  projects: '/projects', projectReports: '/project-reports', employees: '/employees', leave: '/leave',
   branches: '/branches', reports: '/reports', sms: '/sms', profile: '/profile', settings: '/settings',
   work: '/work', siteVisits: '/site-visits',
 };
 const tabs: Partial<Record<NavSection, string[]>> = {
   customers: ['inquiries', 'followups', 'overdue', 'overview', 'activities', 'sales'],
   employees: ['list', 'birthdays', 'daily', 'field'],
+  leave: ['my', 'approvals', 'calendar', 'balances'],
   sms: ['campaigns', 'automation', 'history', 'templates', 'gateway', 'schedule'],
-  settings: ['gateway', 'roles', 'general'],
+  settings: ['gateway', 'roles', 'general', 'leave'],
   reports: ['overview', 'performance', 'custom-forms', 'customers', 'inquiries', 'visits', 'sales', 'sms', 'daily', 'field', 'branchwise', 'projects', 'work', 'employee-work', 'site-visits', 'followups'],
 };
 export interface NavigationRoute {

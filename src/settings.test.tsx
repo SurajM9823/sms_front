@@ -33,6 +33,16 @@ beforeEach(() => { window.history.replaceState(null, '', '/');
     if (path === '/api/auth/csrf/') return json({csrfToken: 'csrf-token'});
     if (path === '/api/workspace/sales/') return json({results: [], count: 0, page: 1, page_size: 100, total_pages: 1});
     if (path === '/api/workspace/bootstrap/') return json({permissions: {manage_branches: true, manage_employees: true, view_all_branches: true}, branches: [], employees: [], roles: [], designations: []});
+    if (path === '/api/workspace/schedules/effective/') return json({
+      effective: {source: 'default', branch: null, weekly_off_days: [], is_active: false, daily_report_deadline_enabled: true, daily_report_deadline_time: '18:00', auto_birthday_sms_time: '09:00', updated_at: null, updated_by: null},
+      organization_schedule: {id: null, scope: 'organization', branch: null, weekly_off_days: [], daily_report_deadline_enabled: true, daily_report_deadline_time: '18:00', auto_birthday_sms_time: '09:00', is_active: true, exists: false, created_at: null, updated_at: null, updated_by: null},
+      branch_schedule: null,
+      branch_schedules: [],
+      today_status: {date: '2026-12-13', weekday_code: 'sun', weekday_label: 'Sunday', is_working_day: true, is_holiday: false, is_weekly_off: false, holiday: null, reason: 'Working day'},
+      permissions: {can_manage_org: true, can_manage_branch: true, manageable_branch_ids: []},
+      weekdays: [{code: 'sun', label: 'Sunday'}, {code: 'mon', label: 'Monday'}, {code: 'tue', label: 'Tuesday'}, {code: 'wed', label: 'Wednesday'}, {code: 'thu', label: 'Thursday'}, {code: 'fri', label: 'Friday'}, {code: 'sat', label: 'Saturday'}],
+    });
+    if (path === '/api/workspace/holidays/' && method === 'GET') return json({results: [], count: 0, page: 1, page_size: 15, total_pages: 1});
     if (path === '/api/workspace/customers/') return json({results: [{id: 21, name: 'Campaign Customer', mobile: '9800000021', address: '', notes: '', branch: {id: 1}, created_at: '2026-12-11T00:00:00Z'}], count: 1, page: 1, page_size: 100, total_pages: 1});
     if (path === '/api/workspace/employees/') return json({results: [{id: 31, employee_code: 'E31', first_name: 'Campaign', last_name: 'Employee', full_name: 'Campaign Employee', email: '', username: 'campaign.employee', user_id: 41, branch: {id: 1, name: 'Main'}, role: null, designation: {id: 1, name: 'Staff'}, phone: '9800000031', department: '', joined_on: null, date_of_birth: null, daily_report_required: false, address: '', status: 'Active'}], count: 1, page: 1, page_size: 100, total_pages: 1});
     if (path === '/api/workspace/sms/rules/') {
