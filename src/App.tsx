@@ -12,6 +12,7 @@ import { SmsManagementPage } from './pages/SmsManagementPage';
 import { WorkPage } from './pages/WorkPage';
 import { SiteVisitsPage } from './pages/SiteVisitsPage';
 import { CustomersPage } from './pages/CustomersPage';
+import {InventoryPage} from './pages/InventoryPage';
 import { SalesPage } from './pages/SalesPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { ProjectReportsPage } from './pages/ProjectReportsPage';
@@ -53,6 +54,8 @@ const ActivePageRouter: React.FC = () => {
       return <SiteVisitsPage />;
     case 'customers':
       return <CustomersPage />;
+    case 'inventory':
+      return <InventoryPage/>;
     case 'sales':
       return <SalesPage />;
     case 'projects':

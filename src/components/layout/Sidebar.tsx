@@ -30,6 +30,7 @@ export const NAV_ITEMS: {
   { id: 'sms', label: 'SMS Management', icon: MessageSquareText },
   { id: 'customers', label: 'Customers', icon: Users },
   { id: 'sales', label: 'Sales', icon: TrendingUp },
+  { id: 'inventory', label:'Inventory', icon:Building2 },
   { id: 'projects', label: 'Projects', icon: FolderKanban },
   { id: 'documents', label: 'Documents', icon: FolderOpen },
   { id: 'forms', label: 'Custom Forms', icon: ClipboardList },

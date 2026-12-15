@@ -2,7 +2,7 @@ import {useSyncExternalStore} from 'react';
 import type {NavSection} from './types';
 
 export const pagePaths: Record<NavSection, string> = {
-  dashboard: '/dashboard', calendar: '/calendar', chat: '/chat', notifications: '/notifications', documents: '/documents', forms: '/forms', customers: '/customers', sales: '/sales',
+  dashboard: '/dashboard', calendar: '/calendar', chat: '/chat', notifications: '/notifications', documents: '/documents', forms: '/forms', customers: '/customers', sales: '/sales', inventory:'/inventory',
   projects: '/projects', projectReports: '/project-reports', employees: '/employees',
   branches: '/branches', reports: '/reports', sms: '/sms', profile: '/profile', settings: '/settings',
   work: '/work', siteVisits: '/site-visits',

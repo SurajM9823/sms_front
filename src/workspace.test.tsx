@@ -46,6 +46,7 @@ beforeEach(() => { window.history.replaceState(null, '', '/');
     if (url.hostname === 'nominatim.openstreetmap.org') return json([{display_name: 'Thamel, Kathmandu, Nepal', lat: '27.7152', lon: '85.3123'}]);
     if (url.pathname === '/api/auth/me/') return json({user});
     if (url.pathname === '/api/auth/csrf/') return json({csrfToken: 'token'});
+    if (url.pathname === '/api/workspace/inventory/products/') return json(directory([{id:1,name:'Bathroom tiles',sku:'BT1',unit:'box',selling_price:'5000.00',quantity:'100',stocks:[],version:0,category:null,active:true,reorder_level:'0'}],url));
     if (url.pathname === '/api/workspace/bootstrap/') return json(workspace);
     if (url.pathname === '/api/workspace/calendar/events/') return json({results:[],count:0,truncated:false,timezone:'Asia/Kathmandu'});
     if (url.pathname === '/api/workspace/dashboard/') {
@@ -618,7 +619,8 @@ describe('customer inquiry sales connection', () => {
     expect(within(dialog).queryByLabelText('Related inquiry')).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('Selling branch'), {target: {value: '1'}});
     fireEvent.change(within(dialog).getByLabelText('External invoice / reference'), {target: {value: 'INV-111'}});
-    fireEvent.change(within(dialog).getByLabelText('Sale amount NPR'), {target: {value: '5000.00'}});
+    fireEvent.focus(within(dialog).getByLabelText('Add inventory product'));
+    fireEvent.click(await within(dialog).findByRole('option',{name:/BT1.*Bathroom tiles/}));
     fireEvent.click(within(dialog).getByRole('button', {name: 'Save Sale'}));
     await screen.findByText('Sale saved. Linked inquiry is Won. Review any remaining follow-ups.');
     const request = requests.find(request => request.url.pathname === '/api/workspace/sales/' && request.method === 'POST');
@@ -638,7 +640,9 @@ describe('customer inquiry sales connection', () => {
     fireEvent.change(await within(dialog).findByLabelText('Related inquiry'), {target: {value: 'direct'}});
     fireEvent.change(within(dialog).getByLabelText('Selling branch'), {target: {value: '1'}});
     fireEvent.change(within(dialog).getByLabelText('External invoice / reference'), {target: {value: 'INV-DIRECT'}});
-    fireEvent.change(within(dialog).getByLabelText('Sale amount NPR'), {target: {value: '2000'}});
+    fireEvent.focus(within(dialog).getByLabelText('Add inventory product'));
+    fireEvent.click(await within(dialog).findByRole('option',{name:/BT1.*Bathroom tiles/}));
+    fireEvent.change(within(dialog).getByLabelText('Bathroom tiles unit price'),{target:{value:'2000'}});
     await waitFor(() => expect((within(dialog).getByRole('button', {name: 'Save Sale'}) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(within(dialog).getByRole('button', {name: 'Save Sale'}));
     await screen.findByText('Direct sale saved.');
@@ -654,7 +658,9 @@ describe('customer inquiry sales connection', () => {
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Selling branch'), {target: {value: '1'}});
     fireEvent.change(within(dialog).getByLabelText('External invoice / reference'), {target: {value: 'INV-DUPLICATE'}});
-    fireEvent.change(within(dialog).getByLabelText('Sale amount NPR'), {target: {value: '2000'}});
+    fireEvent.focus(within(dialog).getByLabelText('Add inventory product'));
+    fireEvent.click(await within(dialog).findByRole('option',{name:/BT1.*Bathroom tiles/}));
+    fireEvent.change(within(dialog).getByLabelText('Bathroom tiles unit price'),{target:{value:'2000'}});
     fireEvent.click(within(dialog).getByRole('button', {name: 'Save Sale'}));
     await within(dialog).findByText('This invoice reference is already recorded.');
     expect((within(dialog).getByLabelText('External invoice / reference') as HTMLInputElement).value).toBe('INV-DUPLICATE');

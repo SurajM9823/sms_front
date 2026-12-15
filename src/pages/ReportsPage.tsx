@@ -8,6 +8,7 @@ import {PageHeader} from '../components/ui/PageHeader';
 import {Button} from '../components/ui/Button';
 import {FilterCard,TextField,SelectField,Notice,LiveTable,ServerPagination,ExportActions,filterControlClass} from '../components/WorkspaceUI';
 import {EmployeePerformancePage} from './EmployeePerformancePage';
+import {SalesHistory} from '../components/SalesWorkspace';
 import {CustomFormsPage} from './CustomFormsPage';
 
 type FlatRow={id:number;[key:string]:string|number|null};

@@ -55,7 +55,7 @@ it('opens published forms directly from the designer and returns to their report
  window.history.replaceState(null,'','/forms/1/design');render(<CustomFormsPage/>);
  fireEvent.click(await screen.findByRole('button',{name:'Fill form'}));
  expect(window.location.pathname).toBe('/forms/1/new');
- fireEvent.click(await screen.findByRole('button',{name:'View report'}));
+ fireEvent.click(await within(screen.getByRole('dialog')).findByRole('button',{name:'View report'}));
  await screen.findByRole('cell',{name:'10.50'});
  expect(window.location.pathname).toBe('/forms/1/report');
 });

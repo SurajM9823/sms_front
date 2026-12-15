@@ -15,6 +15,7 @@ let categories:{id:number;name:string}[];
 beforeEach(()=>{
   vi.clearAllMocks();categories=[{id:1,name:'Tiles'},{id:2,name:'Marble'}];
   vi.mocked(get).mockImplementation(async(path:string)=>{
+    if(path==='inventory/products')return {results:[{id:1,name:'Tiles',sku:'T1',unit:'box',selling_price:'100.00',quantity:'100'},{id:2,name:'Marble',sku:'M1',unit:'piece',selling_price:'50.00',quantity:'100'}]} as any;
     if(path==='product-categories')return {results:categories} as any;
     if(path==='sales')return {results:[{id:1,customer,branch:customer.branch,inquiry:null,employee:null,employees:[{id:11,name:'First employee'},{id:12,name:'Second employee'}],categories:[{id:1,name:'Tiles'},{id:2,name:'Marble'}],items:[],reference:'INV-1',date:'2026-12-11',amount:'1000',notes:'',recorded_by:'Owner',is_voided:false,can_correct:true,can_void:true}],page:1,page_size:15,count:1,total_pages:1} as any;
     if(path==='sales/1')return {id:1,customer,branch:customer.branch,inquiry:null,employee:null,employees:[{id:11,name:'First employee'},{id:12,name:'Second employee'}],categories:[{id:1,name:'Tiles'},{id:2,name:'Marble'}],items:[],reference:'INV-1',date:'2026-12-11',amount:'1000',notes:'',recorded_by:'Owner',created_at:'2026-12-11T00:00:00Z',is_voided:false,can_correct:true,can_void:true,changes:[]} as any;
@@ -67,18 +68,18 @@ it('retains both sale selections and the request reference across a failed save'
   await waitFor(()=>expect((screen.getByLabelText('Related inquiry') as HTMLSelectElement).disabled).toBe(false));
   fireEvent.change(screen.getByLabelText('Related inquiry'),{target:{value:'direct'}});
   fireEvent.change(screen.getByLabelText('External invoice / reference'),{target:{value:'INV-1'}});
-  fireEvent.change(screen.getByLabelText('Sale amount NPR'),{target:{value:'1000'}});
-  await selectEmployees('Responsible employees');await selectCategories('Items / materials');
+  await selectEmployees('Responsible employees');
+  fireEvent.focus(screen.getByLabelText('Add inventory product'));fireEvent.click(await screen.findByRole('option',{name:/T1.*Tiles/}));
+  fireEvent.focus(screen.getByLabelText('Add inventory product'));fireEvent.click(await screen.findByRole('option',{name:/M1.*Marble/}));
   fireEvent.change(screen.getByLabelText('Tiles quantity'),{target:{value:'4.5'}});
-  fireEvent.change(screen.getByLabelText('Tiles unit'),{target:{value:'box'}});
-  fireEvent.click(screen.getByRole('button',{name:'Done'}));
+
   vi.mocked(mutate).mockRejectedValueOnce(new Error('Please retry'));
   fireEvent.click(screen.getByRole('button',{name:'Save Sale'}));await screen.findByText('Please retry');
   expect(screen.getByRole('button',{name:'Remove Second employee from Responsible employees'})).toBeTruthy();
-  expect(screen.getByRole('button',{name:'Remove Marble from Items / materials'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Remove Marble'})).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Save Sale'}));await waitFor(()=>expect(saved).toHaveBeenCalled());
   const calls=vi.mocked(mutate).mock.calls.filter(([path])=>path==='sales');
-  expect(calls[0][1]).toMatchObject({employees:[11,12],categories:[1,2],items:[{category:1,quantity:'4.5',unit:'box'},{category:2,quantity:'1',unit:''}]});
+  expect(calls[0][1]).toMatchObject({employees:[11,12],amount:'500.00',items:[{product:1,quantity:'4.5',unit_price:'100.00'},{product:2,quantity:'1',unit_price:'50.00'}]});
   expect((calls[0][1] as any).request_id).toBe((calls[1][1] as any).request_id);
 });
 

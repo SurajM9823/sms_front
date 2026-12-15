@@ -9,6 +9,7 @@ export type NavSection =
   | 'sms'
   | 'customers'
   | 'sales'
+  | 'inventory'
   | 'projects'
   | 'work'
   | 'siteVisits'
