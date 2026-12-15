@@ -17,6 +17,7 @@ import { SalesPage } from './pages/SalesPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { ProjectReportsPage } from './pages/ProjectReportsPage';
 import { EmployeesPage } from './pages/EmployeesPage';
+import { LeavePage } from './pages/LeavePage';
 import { BranchesPage } from './pages/BranchesPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -64,6 +65,8 @@ const ActivePageRouter: React.FC = () => {
       return <ProjectReportsPage />;
     case 'employees':
       return <EmployeesPage />;
+    case 'leave':
+      return <LeavePage />;
     case 'branches':
       return <BranchesPage />;
     case 'reports':

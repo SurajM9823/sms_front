@@ -102,9 +102,15 @@ it('moves selected folders after browsing to the destination', async () => {
   });
   render(<DocumentsPage/>);
   fireEvent.click(await screen.findByLabelText('Select folder Kitchen'));
+<<<<<<< HEAD
   fireEvent.click(screen.getByRole('button', {name: 'Move'}));
   const dialog = screen.getByRole('dialog');
   const destinationButton = await within(dialog).findByRole('button', {name: 'Archive'});
+=======
+  fireEvent.click(screen.getByRole('button', {name: /^Move$/}));
+  const dialog = screen.getByRole('dialog');
+  const destinationButton = await within(dialog).findByRole('button', {name: /^Archive$/});
+>>>>>>> 69054b0eedd4e4511dda825ddc5e162f13444765
   fireEvent.click(destinationButton);
   await waitFor(() => expect(get).toHaveBeenCalledWith('documents', expect.objectContaining({folder: 6}), expect.any(AbortSignal)));
   const confirm = within(dialog).getByRole('button', {name: 'Move here'});

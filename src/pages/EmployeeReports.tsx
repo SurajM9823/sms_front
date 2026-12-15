@@ -94,7 +94,7 @@ export function EmployeeReports({kind}: {kind: 'daily' | 'field'}) {
       </div>
     </FilterCard>
     {!missing&&<label className="inline-flex items-center gap-2 text-xs">Report source<select aria-label="Report source" className={filterControlClass} value={filters.source_mode} onChange={e=>filter('source_mode',e.target.value)}><option value="">All sources</option><option value="auto">Automatic</option><option value="selected">Selected records</option><option value="manual">Manual</option></select></label>}
-    {missing && <p className="text-xs text-slate-500">Active employees marked as requiring a daily report, joined by the selected date, without a submission. This list uses calendar dates; holiday exceptions are not configured.</p>}
+    {missing && <p className="text-xs text-slate-500">Active employees marked as requiring a daily report, joined by the selected date, without a submission. Configured weekly offs and active holidays are excluded.</p>}
     <Notice error={!open ? error : ''} />
     <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[
       {label: 'Employee', cell: row => row.employee_name}, {label: 'Branch', cell: row => row.branch_name}, {label: 'Date', cell: row => row.date},
