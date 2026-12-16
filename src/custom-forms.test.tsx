@@ -4,6 +4,7 @@ import {beforeEach,afterEach,it,expect,vi} from 'vitest';
 import {cleanup,render,screen,fireEvent,waitFor,within} from '@testing-library/react';
 import {CustomFormsPage} from './pages/CustomFormsPage';
 import {CustomFormFields} from './components/CustomFormFields';
+import {LinkedCustomForms} from './pages/CustomFormEntry';
 import {get,mutate,exportRecords} from './api/workspace';
 import {FormRecord,FormSchema} from './api/customForms';
 vi.mock('./api/workspace',()=>({get:vi.fn(),mutate:vi.fn(),exportRecords:vi.fn(),url:(path:string)=>`/api/workspace/${path}/`}));
@@ -32,6 +33,43 @@ beforeEach(()=>{
  vi.mocked(exportRecords).mockResolvedValue(undefined);
 });
 afterEach(cleanup);
+
+it('offers creation in an empty record Forms tab and carries its context to the designer',async()=>{
+ vi.mocked(get).mockResolvedValue({...directory([]),can_design:true} as any);
+ vi.mocked(mutate).mockResolvedValue({id:8} as any);
+ render(<LinkedCustomForms target="project" record={42} branch={1}/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Create form type'}));
+ fireEvent.change(screen.getByLabelText('Form name'),{target:{value:'Site handover'}});
+ fireEvent.click(screen.getByRole('button',{name:'Create and design'}));
+ await waitFor(()=>expect(mutate).toHaveBeenCalledWith('custom-forms',{schema:{name:'Site handover',target:'project',columns:4,fields:[]}}));
+ expect(window.location.pathname).toBe('/forms/8/design');
+ expect(new URLSearchParams(window.location.search).get('record')).toBe('42');
+});
+
+it('fills a task form inside the record and locks the correct branch and task',async()=>{
+ schema.target='work';form.target='work';
+ const original=vi.mocked(get).getMockImplementation()!;
+ vi.mocked(get).mockImplementation(async(path,query,signal)=>path==='custom-forms/1/records'?directory([{id:23,name:'Kitchen visit'}]) as any:original(path,query,signal));
+ render(<LinkedCustomForms target="work" record={23} branch={1}/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Fill form'}));
+ const dialog=await screen.findByRole('dialog');
+ await within(dialog).findByText('Kitchen visit');
+ expect(within(dialog).queryByLabelText('Linked record')).toBeNull();
+ fireEvent.change(within(dialog).getByLabelText('Budget'),{target:{value:'25.50'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Submit form'}));
+ await screen.findByText('Form submitted and linked to this record.');
+ expect(mutate).toHaveBeenCalledWith('custom-forms/1/submissions',expect.objectContaining({record:23,branch:1,version:9}));
+ expect(window.location.pathname).toBe('/forms');
+});
+
+it('keeps record context through design, publication and opening the entry form',async()=>{
+ schema.target='project';form.target='project';
+ window.history.replaceState(null,'','/forms/1/design?target=project&record=42&branch=1');render(<CustomFormsPage/>);
+ expect(await screen.findByRole('button',{name:'Back to record'})).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Fill form'}));
+ expect(new URLSearchParams(window.location.search).get('record')).toBe('42');
+ expect(new URLSearchParams(window.location.search).get('branch')).toBe('1');
+});
 
 it('shows compact table summaries and applies submitter and configured selection filters to exports',async()=>{
  window.history.replaceState(null,'','/forms/1/report');render(<CustomFormsPage/>);

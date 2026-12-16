@@ -2,7 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {CheckCircle2} from 'lucide-react';
 import {get, mutate} from '../api/workspace';
 import {uploadProjectAttachments} from '../api/attachments';
-import {visitUrl} from '../navigation';
+import {useRoute,visitUrl} from '../navigation';
 import {useWorkspace} from '../context/WorkspaceContext';
 import type {WorkRecord} from '../pages/WorkPage';
 import {LinkedCustomForms} from '../pages/CustomFormEntry';
@@ -35,6 +35,8 @@ type Project = {
 const card = 'space-y-4 rounded-lg border border-slate-200 bg-white p-4 sm:p-5';
 
 export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) {
+  useRoute();const address=window.location.search;
+  const readTab=()=>{const tab=new URLSearchParams(window.location.search).get('tab');return ['overview','timeline','tasks','documents','contacts','forms'].includes(tab||'')?tab as ProjectTab:'overview'};
   const workspace = useWorkspace();
   const [project, setProject] = useState<Project | null>(null);
   const [linkedWorks, setLinkedWorks] = useState<WorkRecord[]>([]);
@@ -47,8 +49,10 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
   const [customers, setCustomers] = useState<{id: number; name: string; mobile: string}[]>([]);
   const [phase, setPhase] = useState('');
   const [reason, setReason] = useState('');
-  const [tab, setTab] = useState<ProjectTab>('overview');
+  const [tab, setTab] = useState<ProjectTab>(readTab);
   const [contact, setContact] = useState({role: 'Company', name: '', organization_name: '', mobile: '', email: '', address: '', notes: ''});
+  const [extraContacts,setExtraContacts]=useState<typeof contact[]>([]);
+  useEffect(()=>setTab(readTab()),[address]);
   const [activity, setActivity] = useState({activity_type: 'Site visit', notes: ''});
   const documentInput = useRef<HTMLInputElement>(null);
 
@@ -73,7 +77,7 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
     setProject(null);
     setLinkedWorks([]);
     setError('');
-    setTab('overview');
+    setTab(readTab());
     load().catch(cause => setError((cause as Error).message));
   }, [id]);
 
@@ -163,7 +167,7 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
     {error && <Notice error={error} />}
     {notice && <p role="status" className="rounded border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
     {!project ? <p role="status" className="text-sm text-slate-500">Loading project...</p> : <>
-      <Tabs tabs={tabs} activeTab={tab} onChange={value => setTab(value as ProjectTab)} />
+      <Tabs tabs={tabs} activeTab={tab} onChange={value=>{setTab(value as ProjectTab);const params=new URLSearchParams(window.location.search);params.set('tab',value);visitUrl(window.location.pathname+'?'+params)}} />
 
       {tab === 'overview' && <div className="space-y-4">
         <section className={card}>
@@ -271,7 +275,8 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
         <form className="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={event => {
           event.preventDefault();
           void run(async () => {
-            await mutate(`projects/${id}/contacts`, contact);
+            await mutate(`projects/${id}/contacts`, extraContacts.length?{contacts:[contact,...extraContacts]}:contact);
+            setExtraContacts([]);
             setContact(current => ({...current, name: '', mobile: '', email: '', organization_name: '', address: '', notes: ''}));
           }, 'Contact added.');
         }}>
@@ -283,7 +288,8 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
           {(['name', 'organization_name', 'mobile', 'email', 'address', 'notes'] as const).map(key => <label key={key} className="block text-xs font-medium capitalize text-slate-700">{key.replaceAll('_', ' ')}
             <input required={key === 'name'} type={key === 'email' ? 'email' : 'text'} className={inputBaseClass} value={contact[key]} onChange={event => setContact({...contact, [key]: event.target.value})} />
           </label>)}
-          <div className="sm:col-span-2 lg:col-span-3"><Button disabled={busy} type="submit" variant="primary">Add contact</Button></div>
+          {extraContacts.map((item,index)=><fieldset key={index} className="sm:col-span-2 lg:col-span-3 border rounded p-3 grid sm:grid-cols-2 lg:grid-cols-3 gap-3" disabled={busy}><legend className="text-xs font-medium">Contact {index+2}</legend><label className="text-xs">Contact role<select aria-label={`Contact role ${index+2}`} className={inputBaseClass} value={item.role} onChange={event=>setExtraContacts(current=>current.map((row,i)=>i===index?{...row,role:event.target.value}:row))}>{['Company','Consultant','Contractor','Owner','Other'].map(role=><option key={role}>{role}</option>)}</select></label>{(['name','organization_name','mobile','email','address','notes'] as const).map(key=><label key={key} className="text-xs capitalize">{key.replaceAll('_',' ')}<input aria-label={`${key.replaceAll('_',' ')} ${index+2}`} className={inputBaseClass} required={key==='name'} type={key==='email'?'email':'text'} value={item[key]} onChange={event=>setExtraContacts(current=>current.map((row,i)=>i===index?{...row,[key]:event.target.value}:row))}/></label>)}<Button size="sm" onClick={()=>setExtraContacts(current=>current.filter((_,i)=>i!==index))}>Remove contact {index+2}</Button></fieldset>)}
+          <div className="sm:col-span-2 lg:col-span-3 flex gap-2"><Button disabled={busy||extraContacts.length>=49} onClick={()=>setExtraContacts(current=>[...current,{role:'Company',name:'',organization_name:'',mobile:'',email:'',address:'',notes:''}])}>Add another contact</Button><Button disabled={busy} type="submit" variant="primary">{extraContacts.length?'Save contacts':'Add contact'}</Button></div>
         </form>
       </section>}
 
