@@ -6,7 +6,7 @@ import {InquiryRegistration} from './components/InquiryRegistration';
 import {RecordSale,SalesHistory} from './components/SalesWorkspace';
 import {get,mutate} from './api/workspace';
 
-vi.mock('./api/workspace',()=>({get:vi.fn(),mutate:vi.fn()}));
+vi.mock('./api/workspace',()=>({get:vi.fn(),mutate:vi.fn(),url:(path:string,query:Record<string,string>={})=>`/api/workspace/${path}/?${new URLSearchParams(query)}`}));
 vi.mock('./api/auth',()=>({API_BASE:'/api',csrfToken:vi.fn().mockResolvedValue('csrf-token')}));
 vi.mock('./context/WorkspaceContext',()=>({useWorkspace:()=>({data:{permissions:{manage_employees:true},branches:[{id:1,name:'Main',status:'Active'},{id:2,name:'Other',status:'Active'}],employees:[{id:11,name:'First employee',branch_id:1,status:'Active'},{id:12,name:'Second employee',branch_id:1,status:'Active'},{id:13,name:'Other employee',branch_id:2,status:'Active'}]}})}));
 vi.mock('./context/AppContext',()=>({useApp:()=>({effectiveBranchId:'1'})}));
@@ -109,7 +109,7 @@ it('imports a selected sales file and refreshes the sales list',async()=>{
   fireEvent.change(screen.getByLabelText('Sales import file'),{target:{files:[new File(['csv'],'sales.csv',{type:'text/csv'})]}});
   fireEvent.click(screen.getAllByRole('button',{name:'Import Sales'}).slice(-1)[0]);
   await screen.findByText('Imported 1 sale.');
-  expect(fetchMock).toHaveBeenCalledWith('/api/workspace/sales/import/',expect.objectContaining({method:'POST'}));
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/api/workspace/sales/import/'),expect.objectContaining({method:'POST'}));
   const body=fetchMock.mock.calls[0][1].body as FormData;
   expect(body.get('branch')).toBe('1');
   expect(body.get('file')).toBeInstanceOf(File);

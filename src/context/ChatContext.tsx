@@ -94,7 +94,7 @@ export function ChatProvider({children}: {children: React.ReactNode}) {
       if (disposed) return;
       setSocketState('connecting');
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const socket = new WebSocket(`${protocol}//${window.location.host}/ws/chat/`);
+      const socket = new WebSocket(`${protocol}//${window.location.host}/ws/chat/?organization=${user?.organization?.id || ''}`);
       socketRef.current = socket;
       let heartbeatTimer: number | undefined;
       let pongTimer: number | undefined;

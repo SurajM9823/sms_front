@@ -8,7 +8,7 @@ import {InventoryLineInput,billPreview} from './components/billing';
 import {InventoryPage} from './pages/InventoryPage';
 import {ItemSalesReport} from './components/ItemSalesReport';
 import {SalesHistory} from './components/SalesWorkspace';
-vi.mock('./api/workspace',()=>({get:vi.fn(),mutate:vi.fn(),exportRecords:vi.fn()}));
+vi.mock('./api/workspace',()=>({get:vi.fn(),mutate:vi.fn(),exportRecords:vi.fn(),url:(path:string,query:Record<string,string>={})=>`/api/workspace/${path}/?${new URLSearchParams(query)}`}));
 vi.mock('./context/WorkspaceContext',()=>({useWorkspace:()=>({data:{permissions:{manage_employees:true},branches:[{id:1,name:'Main',status:'Active'}],employees:[]}})}));
 vi.mock('./context/AppContext',()=>({useApp:()=>({effectiveBranchId:'1'})}));
 const product={id:1,name:'Floor tile',sku:'FT1',unit:'Box',selling_price:'100.00',quantity:'100.000',version:2,active:true,reorder_level:'5',category:{id:1,name:'Tiles'},stocks:[{branch_id:1,quantity:'100.000',version:3}]};

@@ -1,4 +1,5 @@
 export type NavSection =
+  | 'organizations'
   | 'profile'
   | 'chat'
   | 'notifications'

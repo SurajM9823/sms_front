@@ -451,7 +451,7 @@ describe('Leave Balances & Immutable Ledger UI', () => {
     await waitFor(() => expect(screen.getByText('Leave Balances & History')).toBeTruthy());
     await waitFor(() => expect(screen.getByText('Opening Allocation')).toBeTruthy());
 
-    expect(screen.getAllByText('Sita Staff').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Sita Staff')).length).toBeGreaterThan(0);
     expect(screen.getByText('Annual opening allocation for 2026')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', {name: 'Ledger'}));

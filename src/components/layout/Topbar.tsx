@@ -13,6 +13,7 @@ import { useApp } from '../../context/AppContext';
 import {useChat} from '../../context/ChatContext';
 import {NotificationBell} from '../NotificationBell';
 import { NAV_ITEMS } from './Sidebar';
+import {OrganizationSwitcher} from '../OrganizationSwitcher';
 
 interface TopbarProps {
   onOpenMobileMenu: () => void;
@@ -229,6 +230,7 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu }) => {
           )}
         </div>
 
+        <OrganizationSwitcher />
         {/* Branch Selector (Only Organization Admin can switch branches) */}
         <div className="hidden sm:flex items-center gap-1.5">
           <Building2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />

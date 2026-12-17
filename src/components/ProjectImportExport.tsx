@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
-import { API_BASE, csrfToken } from '../api/auth';
-import { exportRecords, Params } from '../api/workspace';
+import { csrfToken } from '../api/auth';
+import { exportRecords, Params, url } from '../api/workspace';
 import { Button } from './ui/Button';
 import { Drawer } from './ui/Drawer';
 
@@ -36,7 +36,7 @@ export function ProjectImportExport({ onDone, filters = {} }: { onDone: () => vo
     try {
       const d = new FormData();
       d.append('file', file);
-      const r = await fetch(`${API_BASE}/workspace/projects/import/`, {
+      const r = await fetch(url('projects/import'), {
         method: 'POST',
         credentials: 'include',
         headers: { 'X-CSRFToken': await csrfToken() },

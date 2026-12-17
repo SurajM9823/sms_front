@@ -521,8 +521,9 @@ export function ChatPage() {
         const formData = new FormData();
         formData.append('content', content);
         files.forEach(file => formData.append('files', file));
+        const destination = url(`chat/conversations/${selectedId}/messages`);
         const token = await csrfToken();
-        const response = await fetch(url(`chat/conversations/${selectedId}/messages`), {
+        const response = await fetch(destination, {
           method: 'POST',
           credentials: 'include',
           headers: {'X-CSRFToken': token, Accept: 'application/json'},

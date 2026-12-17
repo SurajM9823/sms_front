@@ -1,4 +1,4 @@
-import React from 'react';
+import React,{useEffect,useState} from 'react';
 import {useRoute} from './navigation';
 import {AuthProvider, useAuth} from './context/AuthContext';
 import {WorkspaceProvider} from './context/WorkspaceContext';
@@ -26,6 +26,7 @@ import { NotificationsPage } from './pages/NotificationsPage';
 import { DocumentsPage } from './pages/DocumentsPage';
 import { CustomFormsPage } from './pages/CustomFormsPage';
 import { ChatProvider } from './context/ChatContext';
+import {OrganizationsPage} from './pages/OrganizationsPage';
 
 const ActivePageRouter: React.FC = () => {
   const { activeNav } = useApp();
@@ -33,6 +34,8 @@ const ActivePageRouter: React.FC = () => {
   const route = useRoute();
   if (!route.found) return <div className="space-y-4 p-6"><h1 className="text-2xl font-semibold">Page not found</h1><p>This address does not match a workspace page.</p><a className="text-blue-800 underline" href="/dashboard">Go to dashboard</a></div>;
   switch (activeNav) {
+    case 'organizations':
+      return <OrganizationsPage />;
     case 'forms':
       return <CustomFormsPage />;
     case 'profile':
@@ -79,9 +82,21 @@ const ActivePageRouter: React.FC = () => {
 };
 
 function AuthenticatedWorkspace() {
-  const {user} = useAuth();
+  const {user,selectOrganization} = useAuth();
+  useRoute();
+  const [selectionError,setSelectionError]=useState('');
+  const requested=new URLSearchParams(window.location.search).get('workspace_organization');
+  const organization=requested&&/^[1-9]\d*$/.test(requested)?Number(requested):null;
+  const switchNeeded=organization!==null&&organization!==user?.organization?.id;
+  useEffect(()=>{
+    if(!switchNeeded)return;
+    let current=true;
+    void selectOrganization(organization!,window.location.pathname+window.location.search).catch(e=>{if(current)setSelectionError(e.message);});
+    return()=>{current=false;};
+  },[organization,switchNeeded]);
+  if(switchNeeded)return <div className="p-6">{selectionError?<><p role="alert">{selectionError}</p><a href="/dashboard">Return to dashboard</a></>:<p role="status">Opening organization…</p>}</div>;
   return (
-    <WorkspaceProvider key={`${user!.id}:${user!.organization?.id}:${user!.branch?.id}`}><AppProvider>
+    <WorkspaceProvider key={`${user!.id}:${user!.organization?.id}:${user!.branch?.id}:${user!.user_type}:${user!.read_only}`}><AppProvider>
       <ChatProvider>
         <AppShell>
           <ActivePageRouter />

@@ -1,4 +1,4 @@
-import {API_BASE, ApiError, csrfToken} from './auth';
+import {API_BASE, ApiError, csrfToken, activeOrganizationId} from './auth';
 export interface Option {id: number; name: string; status?: string; can_manage_users?: boolean}
 export type WeekdayCode = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
 export interface UserRef {id: number; name: string; username: string}
@@ -394,7 +394,7 @@ export interface LeaveCalculationPreview {
   }[];
 }
 export interface Workspace {
-  permissions: {manage_branches: boolean; manage_employees: boolean; view_all_branches: boolean};
+  permissions: {manage_branches: boolean; manage_employees: boolean; view_all_branches: boolean; read_only?: boolean};
   branches: Option[]; roles: Option[]; designations: Option[];
   customer_branches?: Option[];
   employees: {id: number; name: string; user_id: number; branch_id: number; status: string}[];
@@ -421,7 +421,8 @@ export interface ReportRecord {
 export interface ReportSource {key:string;id:number;kind:'work'|'activity';title:string;type:string;customer:string;customer_id:number;mobile:string;project:string;status:string;date:string;date_basis:string;location:string;people:string;discussed:string;notes:string;outcome:string;next_action:string;next_date:string;url:string;files:{id:number;name:string;url:string}[]}
 export type Params = Record<string, string | number>;
 export function url(path: string, query: Params = {}) {
-  const search = new URLSearchParams(Object.entries(query).filter(([,v]) => v !== '').map(([k,v]) => [k, String(v)]));
+  const scoped = activeOrganizationId() ? {workspace_organization: activeOrganizationId()!, ...query} : query;
+  const search = new URLSearchParams(Object.entries(scoped).filter(([,v]) => v !== '').map(([k,v]) => [k, String(v)]));
   return `${API_BASE}/workspace/${path}/?${search}`;
 }
 async function checked(response: Response) {
@@ -438,12 +439,14 @@ export async function get<T>(path: string, query: Params = {}, signal?: AbortSig
   return checked(await fetch(url(path, query), {credentials: 'include', cache: 'no-store', signal, headers: {Accept: 'application/json'}}));
 }
 export async function mutate<T>(path: string, data: unknown, method = 'POST'): Promise<T> {
+  const destination = url(path);
   const token = await csrfToken();
-  return checked(await fetch(url(path), {method, credentials: 'include', headers: {'Content-Type': 'application/json', 'X-CSRFToken': token, Accept: 'application/json'}, body: JSON.stringify(data)}));
+  return checked(await fetch(destination, {method, credentials: 'include', headers: {'Content-Type': 'application/json', 'X-CSRFToken': token, Accept: 'application/json'}, body: JSON.stringify(data)}));
 }
 export async function mutateForm<T>(path: string, data: FormData, method = 'POST'): Promise<T> {
+  const destination = url(path);
   const token = await csrfToken();
-  return checked(await fetch(url(path), {method, credentials: 'include', headers: {'X-CSRFToken': token, Accept: 'application/json'}, body: data}));
+  return checked(await fetch(destination, {method, credentials: 'include', headers: {'X-CSRFToken': token, Accept: 'application/json'}, body: data}));
 }
 export async function exportRecords(path: string, query: Params, format: 'csv' | 'xlsx' | 'print') {
   const response = await fetch(url(path, {...query, format}), {credentials: 'include', cache: 'no-store'});

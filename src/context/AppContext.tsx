@@ -232,9 +232,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Branch scope still follows the server-assigned branch.
   const currentPermissions = useMemo<RolePermissions>(() => ({
     viewAllBranches: workspace.data?.permissions?.view_all_branches === true, manageBranches: workspace.data?.permissions?.manage_branches === true, manageUsersAndSettings: workspace.data?.permissions?.manage_employees === true,
-    sendCampaignSms: true, configureSmsAutomation: true, deleteRecords: true,
+    sendCampaignSms: !user?.read_only, configureSmsAutomation: !user?.read_only, deleteRecords: !user?.read_only,
     viewAllEmployeeReports: true, exportReports: true,
-  }), [workspace.data]);
+  }), [workspace.data, user?.read_only]);
 
   // Only Organization Admin (viewAllBranches) can view all branches; others strictly isolated to assigned branch
   const effectiveBranchId = useMemo(() => {

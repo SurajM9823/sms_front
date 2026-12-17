@@ -27,6 +27,7 @@ export const NAV_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'organizations', label: 'Company Group', icon: Building2 },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'sms', label: 'SMS Management', icon: MessageSquareText },
   { id: 'customers', label: 'Customers', icon: Users },

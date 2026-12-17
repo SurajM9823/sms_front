@@ -8,6 +8,7 @@ interface AuthState {
   restore: () => Promise<void>;
   signIn: (username: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  selectOrganization: (id: number, destination?: string) => Promise<void>;
 }
 const AuthContext = createContext<AuthState | null>(null);
 
@@ -48,7 +49,16 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     await api.signOut();
     ++version.current; setUser(null); setError(''); setLoading(false);
   }
-  return <AuthContext.Provider value={{user, loading, error, restore, signIn, signOut}}>{children}</AuthContext.Provider>;
+  async function selectOrganization(id: number, destination = '/dashboard') {
+    // Existing requests carry their company ID; successful selection remounts the workspace.
+    ++version.current;
+    const profile = await api.switchOrganization(id);
+    ++version.current;
+    window.history.replaceState(null, '', destination);
+    window.dispatchEvent(new Event('workspace-navigation'));
+    setUser(profile); setError('');
+  }
+  return <AuthContext.Provider value={{user, loading, error, restore, signIn, signOut, selectOrganization}}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

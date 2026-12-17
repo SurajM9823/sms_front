@@ -8,8 +8,8 @@ import {InventoryBillEditor} from './InventoryBillEditor';
 import {InventoryLineInput} from './billing';
 import {ProductCategorySelect, SaleItemInput} from './ProductCategorySelect';
 import React, {useEffect, useRef, useState} from 'react';
-import {Directory, exportRecords, get, mutate, Option} from '../api/workspace';
-import {API_BASE, csrfToken} from '../api/auth';
+import {Directory, exportRecords, get, mutate, Option, url} from '../api/workspace';
+import {csrfToken} from '../api/auth';
 import {useWorkspace} from '../context/WorkspaceContext';
 import {useApp} from '../context/AppContext';
 import {Button} from './ui/Button';
@@ -180,7 +180,7 @@ export function SalesHistory({customerId, inquiryId, onCustomer}: {customerId?: 
     setImportBusy(true);setImportMessage('');setImportErrors([]);
     try{
       const form=new FormData();form.append('file',importFile);form.append('branch',selectedImportBranch);form.append('inventory','true');
-      const response=await fetch(`${API_BASE}/workspace/sales/import/`,{method:'POST',credentials:'include',headers:{'X-CSRFToken':await csrfToken(),Accept:'application/json'},body:form});
+      const response=await fetch(url('sales/import'),{method:'POST',credentials:'include',headers:{'X-CSRFToken':await csrfToken(),Accept:'application/json'},body:form});
       const result=await response.json();
       if(!response.ok){setImportMessage(result.error||'Import failed.');setImportErrors(result.row_errors||[]);return;}
       setImportMessage(`Imported ${result.created} sale${result.created===1?'':'s'}.`);setImportErrors([]);setImportFile(null);if(fileRef.current)fileRef.current.value='';window.dispatchEvent(new Event('sales-updated'));
@@ -226,7 +226,7 @@ export function SalesHistory({customerId, inquiryId, onCustomer}: {customerId?: 
     {canManage&&<Drawer open={importOpen} onClose={()=>!importBusy&&setImportOpen(false)} title="Import Sales" widthClass="max-w-xl">
       <div className="space-y-4">
         <p className="text-sm text-slate-600">CSV or Excel (.xlsx). Use product SKUs and one row per item; repeat the sale details for additional items with the same reference. The whole file is checked before any sales are added.</p>
-        <div className="flex flex-wrap gap-4 text-sm font-medium text-blue-800"><a className="underline" href={`${API_BASE}/workspace/sales/import-template/?format=csv&inventory=true`}>CSV template</a><a className="underline" href={`${API_BASE}/workspace/sales/import-template/?format=xlsx&inventory=true`}>Excel template</a></div>
+        <div className="flex flex-wrap gap-4 text-sm font-medium text-blue-800"><a className="underline" href={url('sales/import-template',{format:'csv',inventory:'true'})}>CSV template</a><a className="underline" href={url('sales/import-template',{format:'xlsx',inventory:'true'})}>Excel template</a></div>
         <label className="block text-xs font-medium text-slate-700">Selling branch
           <select aria-label="Import selling branch" required value={selectedImportBranch} onChange={event=>setImportBranch(event.target.value)} className={inputBaseClass}>
             {activeBranches.map(branch=><option key={branch.id} value={branch.id}>{branch.name}</option>)}

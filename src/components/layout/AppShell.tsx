@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { ToastContainer } from '../ui/ToastContainer';
+import {useAuth} from '../../context/AuthContext';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -10,6 +11,7 @@ interface AppShellProps {
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const {user}=useAuth();
 
   return (
     <div className="min-h-screen bg-[#F5F6F8] text-[#0F172A]">
@@ -28,6 +30,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         <Topbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
           {children}
+          {user?.read_only&&<div role="status" className="mt-3 rounded border border-amber-200 bg-amber-50 p-2 text-xs">Reporting access · Changes are disabled for this organization.</div>}
         </main>
       </div>
 
