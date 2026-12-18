@@ -12,6 +12,7 @@ import {FilterCard,TextField,SelectField,Notice,LiveTable,ServerPagination,Expor
 import {EmployeePerformancePage} from './EmployeePerformancePage';
 import {SalesHistory} from '../components/SalesWorkspace';
 import {CustomFormsPage} from './CustomFormsPage';
+import {ProjectReportsPage} from './ProjectReportsPage';
 
 type FlatRow={id:number;[key:string]:string|number|null};
 interface Totals {customer_registrations:number;inquiries:number;sales_count:number;sales_value:string;projects:number;work:number;site_visits:number;activities:number;followups:number;overdue_work:number;overdue_followups:number;daily_reports:number;field_reports:number;sms?:number;conversion:{won:number;lost:number;rate:string|null};distributions:Record<string,{label:string;count:number}[]>;project_estimates:{currency:string;value:string}[]}
@@ -37,7 +38,7 @@ export function ReportsPage(){
     </select>
    </label>
   </div>
-  {section==='custom-forms'?<CustomFormsPage reportsOnly/>:section==='performance'?<EmployeePerformancePage/>:<OperationalReportsPage section={section}/>}
+  {section==='custom-forms'?<CustomFormsPage reportsOnly/>:section==='performance'?<EmployeePerformancePage/>:section==='projects'?<ProjectReportsPage embedded/>:<OperationalReportsPage section={section}/>}
  </div>;
 }
 function OperationalReportsPage({section}:{section:string}){
