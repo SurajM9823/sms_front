@@ -8,14 +8,14 @@ import {Drawer} from '../components/ui/Drawer';
 import {get,mutate,Directory} from '../api/workspace';
 import {ProjectDetail} from '../components/ProjectDetail';
 import {ProjectImportExport} from '../components/ProjectImportExport';
-import {ProjectForm,emptyProject,projectPayload,projectCustomers,Catalog} from '../components/ProjectForm';
+import {ProjectForm,emptyProject,projectPayload,projectCustomers,expectedItemsText,ExpectedItem,Catalog} from '../components/ProjectForm';
 import {ProjectFilters,emptyFilters} from '../components/ProjectFilters';
 import {useWorkspace} from '../context/WorkspaceContext';
 
-export type ProjectRow={id:number;name:string;customer:{id:number;name:string;mobile:string};inquiry_id:number|null;project_type:string|null;stage:string|null;status:string;estimated_value:string|null;currency:string;site_address:string;expected_completion:string|null;branch?:{id:number;name:string};assigned_employee?:{id:number;name:string}|null;expected_quantity?:string|null;quantity_unit?:string;notes?:string;interested_materials?:string[];custom_form_data?:string};
+export type ProjectRow={id:number;name:string;customer:{id:number;name:string;mobile:string};inquiry_id:number|null;project_type:string|null;stage:string|null;status:string;estimated_value:string|null;currency:string;site_address:string;expected_completion:string|null;branch?:{id:number;name:string};assigned_employee?:{id:number;name:string}|null;expected_items?:ExpectedItem[];expected_quantity?:string|null;quantity_unit?:string;notes?:string;interested_materials?:string[];custom_form_data?:string};
 
 export function ProjectTable({rows,onSelect}:{rows:ProjectRow[];onSelect?:(id:number)=>void}){
- const headers=['ID','Project','Customer','Linked inquiry','Type','Phase','Status','Estimate','Completion','Branch','Assigned employee','Site address','Quantity / unit','Interested items','Notes',...(onSelect?['Action']:[])];
+ const headers=['ID','Project','Customer','Linked inquiry','Type','Phase','Status','Estimate','Completion','Branch','Assigned employee','Site address','Expected items','Interested items','Notes',...(onSelect?['Action']:[])];
  return (
   <div className="bg-white border border-slate-200 rounded-[4px] overflow-x-auto">
    <table className="min-w-full text-[12.5px] border-collapse">
@@ -51,7 +51,7 @@ export function ProjectTable({rows,onSelect}:{rows:ProjectRow[];onSelect?:(id:nu
        <td className="px-3 py-2.5 text-xs">{r.branch?.name||'-'}</td>
        <td className="px-3 py-2.5 text-xs">{r.assigned_employee?.name||'-'}</td>
        <td className="px-3 py-2.5 text-xs"><MapLink value={r.site_address}/></td>
-       <td className="px-3 py-2.5 text-xs">{r.expected_quantity||'-'} {r.quantity_unit}</td>
+       <td className="px-3 py-2.5 text-xs whitespace-pre-wrap">{expectedItemsText(r)||'-'}</td>
        <td className="px-3 py-2.5 text-xs">{r.interested_materials?.join(', ')||'-'}</td>
        <td className="px-3 py-2.5 text-xs whitespace-pre-wrap">{r.notes||'-'}</td>
        {onSelect&&(

@@ -19,7 +19,7 @@ import {StatusBadge} from './ui/StatusBadge';
 import {Tabs} from './ui/Tabs';
 import {inputBaseClass, textareaBaseClass} from './ui/FormControls';
 import {Notice} from './WorkspaceUI';
-import {ProjectForm, ProjectFields, emptyProject, projectPayload, projectCustomers, Catalog} from './ProjectForm';
+import {ProjectForm, ProjectFields, emptyProject, projectPayload, projectCustomers, expectedItemsText, ExpectedItem, Catalog} from './ProjectForm';
 
 type ProjectTab = 'overview' | 'timeline' | 'tasks' | 'documents' | 'contacts' | 'forms';
 type Project = {
@@ -29,7 +29,7 @@ type Project = {
   project_type: string | null; stage: string | null; assigned_employee: {id: number; name: string} | null;
   status: string; site_address: string; expected_quantity: string | null; quantity_unit: string;
   estimated_value: string | null; currency: string; expected_completion: string | null; notes: string;
-  interested_materials: string[]; created_at: string;
+  expected_items?: ExpectedItem[]; interested_materials: string[]; created_at: string;
   attachments: {id: number; name: string; caption: string; uploaded_by: string; created_at: string}[];
   contacts: {id: number; role: string; name: string; mobile: string; email: string; organization_name: string; address: string; notes: string}[];
   activities: {id: number; type: string; notes: string; recorded_by?: string; occurred_at: string}[];
@@ -71,7 +71,7 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
     setFields({
       ...emptyProject,
       ...Object.fromEntries(Object.keys(emptyProject).map(key => [key, String((record as unknown as Record<string, unknown>)[key] ?? '')])),
-      interested_materials: (record.interested_materials||[]).join(', '), customer: String(record.customer.id), branch: String(record.branch.id),
+      interested_materials: record.interested_materials||[], expected_items: record.expected_items?.length?record.expected_items:record.expected_quantity?[{name:'Expected requirement',quantity:record.expected_quantity,unit:record.quantity_unit}]:[], customer: String(record.customer.id), branch: String(record.branch.id),
       project_type: String(record.project_type_id || ''), stage: String(record.stage_id || ''),
       assigned_employee: String(record.assigned_employee?.id || ''),
       organization: String(record.organization?.id || ''),
@@ -201,7 +201,7 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
               ['Organization', project.organization?.name], ['Customer', `${project.customer.name} · ${project.customer.mobile}`],
               ['Branch', project.branch.name], ['Assigned employee', project.assigned_employee?.name],
               ['Project type', project.project_type], ['Phase', project.stage], ['Status', project.status],
-              ['Interested items', (project.interested_materials||[]).join(', ')], ['Site address', project.site_address], ['Quantity', `${project.expected_quantity || '—'} ${project.quantity_unit}`],
+              ['Interested items', (project.interested_materials||[]).join(', ')], ['Site address', project.site_address], ['Expected items', expectedItemsText(project)],
               ['Estimated value', `${project.currency} ${project.estimated_value || '—'}`],
               ['Expected completion', project.expected_completion], ['Notes', project.notes],
             ].map(([label, value]) => <div key={label}>

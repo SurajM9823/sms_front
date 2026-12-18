@@ -2,13 +2,14 @@
 import React from 'react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {ProjectWorkAssignmentDrawer} from './components/ProjectWorkAssignmentDrawer';
 import {ProjectWork} from './components/ProjectWork';
 import {RecordFollowUpButton} from './components/FollowUps';
 import {ProjectsPage} from './pages/ProjectsPage';
 import {ProjectReportsPage} from './pages/ProjectReportsPage';
 import {get,mutate} from './api/workspace';
 vi.mock('./api/workspace',()=>({get:vi.fn(),mutate:vi.fn(),exportRecords:vi.fn()}));
-vi.mock('./context/WorkspaceContext',()=>({useWorkspace:()=>({data:{branches:[{id:1,name:'Main',status:'Active'}],employees:[{id:9,name:'Site engineer',branch_id:1,status:'Active'}]}})}));
+vi.mock('./context/WorkspaceContext',()=>({useWorkspace:()=>({data:{permissions:{manage_employees:true},branches:[{id:1,name:'Main',status:'Active'}],employees:[{id:9,name:'Site engineer',branch_id:1,status:'Active'},{id:10,name:'Architect',branch_id:1,status:'Active'},{id:11,name:'Other branch employee',branch_id:2,status:'Active'}]}})}));
 vi.mock('./context/AuthContext',()=>({useAuth:()=>({user:{id:1},selectOrganization:vi.fn()})}));
 let project:any;
 const catalog={units:['rooms'],interest_categories:['Tiles'],types:[{id:1,name:'Residential'}],stages:[{id:1,name:'Planning'},{id:2,name:'Execution'}]};
@@ -25,13 +26,26 @@ it('adds a project using searchable customer and assigned-employee fields',async
  fireEvent.click(await within(dialog).findByRole('option',{name:/Customer One/}));
  fireEvent.focus(within(dialog).getByLabelText('Assigned employee'));
  fireEvent.click(await within(dialog).findByRole('option',{name:'Site engineer'}));
- fireEvent.change(within(dialog).getByLabelText('Expected quantity'),{target:{value:'4 BHK'}});
- fireEvent.change(within(dialog).getByLabelText('Quantity unit'),{target:{value:'rooms'}});
- fireEvent.change(within(dialog).getByLabelText('Add interest category'),{target:{value:'Tiles'}});
- fireEvent.change(within(dialog).getByLabelText('Interest items / categories'),{target:{value:'Tiles, Custom interiors'}});
+ fireEvent.change(within(dialog).getByLabelText('Expected item name 1'),{target:{value:'Interior design'}});
+ fireEvent.change(within(dialog).getByLabelText('Expected item quantity 1'),{target:{value:'4 BHK'}});
+ fireEvent.change(within(dialog).getByLabelText('Expected item unit 1'),{target:{value:'rooms'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Add expected item'}));
+ fireEvent.change(within(dialog).getByLabelText('Expected item name 2'),{target:{value:'Plot'}});
+ fireEvent.change(within(dialog).getByLabelText('Expected item quantity 2'),{target:{value:'1200'}});
+ fireEvent.change(within(dialog).getByLabelText('Expected item unit 2'),{target:{value:'sq ft'}});
+ fireEvent.focus(within(dialog).getByLabelText('Interested items'));
+ fireEvent.click(within(dialog).getByRole('option',{name:'Tiles'}));
+ fireEvent.change(within(dialog).getByLabelText('Interested items'),{target:{value:'Custom interiors'}});
+ fireEvent.click(within(dialog).getByRole('option',{name:'Add custom "Custom interiors"'}));
+ expect(within(dialog).getByRole('button',{name:'Remove Custom interiors'})).toBeTruthy();
+ for(const title of ['Company Details','Consultant Details','Contractor Details']){
+   const section=within(dialog).getByText(title).closest('details');
+   expect(section?.open).toBe(false);
+ }
+
  fireEvent.click(within(dialog).getByRole('button',{name:'Save project'}));
  await screen.findByText('Project saved.');
- expect(mutate).toHaveBeenCalledWith('projects',expect.objectContaining({name:'Bathroom renovation',expected_quantity:'4 BHK',quantity_unit:'rooms',interested_materials:['Tiles','Custom interiors'],customer:3,assigned_employee:9,branch:1}));
+ expect(mutate).toHaveBeenCalledWith('projects',expect.objectContaining({name:'Bathroom renovation',expected_items:[{name:'Interior design',quantity:'4 BHK',unit:'rooms'},{name:'Plot',quantity:'1200',unit:'sq ft'}],interested_materials:['Tiles','Custom interiors'],customer:3,assigned_employee:9,branch:1}));
 });
 
 it('opens a full detail view, cancels edits, then saves fields and assignment',async()=>{
@@ -53,7 +67,7 @@ it('changes phase and renders phase history with customer identity',async()=>{
  await screen.findByText('Phase updated.');expect(mutate).toHaveBeenCalledWith('projects/1/stage',{stage:'Execution',reason:'Site approved'});fireEvent.click(screen.getByRole('tab',{name:/Activity timeline/}));expect(await screen.findByText(/Site approved/)).toBeTruthy();expect(screen.getAllByText(/9800000001/).length).toBeGreaterThan(0);
 });
 it('loads reports with the same project filters',async()=>{
- render(<ProjectReportsPage/>);await screen.findAllByText('Kitchen');fireEvent.change(screen.getByLabelText('Status'),{target:{value:'Active'}});fireEvent.change(screen.getByLabelText('Created from'),{target:{value:'2026-12-01'}});
+ project.expected_completion='2027-03-31';render(<ProjectReportsPage/>);await screen.findAllByText('Kitchen');expect(screen.getByRole('columnheader',{name:'Deadline'})).toBeTruthy();expect(screen.getByText('2027-03-31')).toBeTruthy();fireEvent.change(screen.getByLabelText('Status'),{target:{value:'Active'}});fireEvent.change(screen.getByLabelText('Created from'),{target:{value:'2026-12-01'}});
  await waitFor(()=>expect(get).toHaveBeenCalledWith('projects',expect.objectContaining({status:'Active',from:'2026-12-01'})));
 });
 
@@ -90,4 +104,24 @@ it('opens a project site visit and its report in the same page',async()=>{
  fireEvent.click(within(dialog).getByRole('button',{name:'Submit work / visit report'}));
  expect(await within(dialog).findByLabelText(/Work performed \/ outcome/)).toBeTruthy();
  expect(window.location.pathname+window.location.search).toBe('/projects/1?tab=tasks');
+});
+
+it('assigns project work to multiple employees in the same branch',async()=>{
+ const saved=vi.fn();
+ render(<ProjectWorkAssignmentDrawer project={project} customer={project.customer} branch={project.branch} onClose={()=>{}} onSaved={saved}/>);
+ fireEvent.change(screen.getByLabelText('Title / issue'),{target:{value:'Joint site measurement'}});
+ fireEvent.click(screen.getByRole('button',{name:'Assigned employees'}));
+ expect(screen.queryByRole('checkbox',{name:'Other branch employee'})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Clear selection'}));
+ fireEvent.click(screen.getByRole('button',{name:'Done'}));
+ fireEvent.click(screen.getByRole('button',{name:'Assign work'}));
+ expect(await screen.findByRole('alert')).toHaveProperty('textContent','Select at least one employee.');
+ expect(mutate).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Assigned employees'}));
+ fireEvent.click(screen.getByRole('checkbox',{name:'Site engineer'}));
+ fireEvent.click(screen.getByRole('checkbox',{name:'Architect'}));
+ fireEvent.click(screen.getByRole('button',{name:'Done'}));
+ fireEvent.click(screen.getByRole('button',{name:'Assign work'}));
+ await waitFor(()=>expect(mutate).toHaveBeenCalledWith('work',expect.objectContaining({project:1,assigned_employee:9,assigned_employees:[9,10]})));
+ await waitFor(()=>expect(saved).toHaveBeenCalledOnce());
 });

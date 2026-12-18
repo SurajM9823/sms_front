@@ -7,7 +7,7 @@ import {Button} from './ui/Button';
 import {Drawer} from './ui/Drawer';
 import {inputBaseClass, textareaBaseClass} from './ui/FormControls';
 import {localInput, workTypes} from '../pages/WorkPage';
-import {SearchSelect} from './ui/SearchSelect';
+import {MultiSelect} from './ui/MultiSelect';
 import {SiteLocationPicker} from './SiteLocationPicker';
 
 export function ProjectWorkAssignmentDrawer({project, customer, branch, onClose, onSaved}: {
@@ -22,13 +22,14 @@ export function ProjectWorkAssignmentDrawer({project, customer, branch, onClose,
   const employees = (workspace.data?.employees || []).filter(employee =>
     employee.branch_id === branch.id &&
     employee.status === 'Active' &&
-    (workspace.data?.permissions.manage_employees || employee.user_id === user?.id),
+    (workspace.data?.permissions?.manage_employees || employee.user_id === user?.id),
   );
   const defaultEmployee = employees.find(employee => employee.user_id === user?.id)?.id || employees[0]?.id || '';
   const [title, setTitle] = useState('');
   const [workType, setWorkType] = useState('Project issue');
   const [priority, setPriority] = useState('Medium');
-  const [employee, setEmployee] = useState(String(defaultEmployee));
+  const [employeesSelected, setEmployeesSelected] = useState<number[]>(defaultEmployee ? [Number(defaultEmployee)] : []);
+  const initializedEmployees = useRef(Boolean(defaultEmployee));
   const [dueAt, setDueAt] = useState(() => localInput(new Date(Date.now() + 60 * 60 * 1000)));
   const [location, setLocation] = useState('');
   const [latitude, setLatitude] = useState('');
@@ -41,12 +42,16 @@ export function ProjectWorkAssignmentDrawer({project, customer, branch, onClose,
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!employee && defaultEmployee) setEmployee(String(defaultEmployee));
-  }, [defaultEmployee, employee]);
+    if (!initializedEmployees.current && defaultEmployee) {
+      setEmployeesSelected([Number(defaultEmployee)]);
+      initializedEmployees.current = true;
+    }
+  }, [defaultEmployee]);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
+    if (!createdWorkId && !employeesSelected.length) {setError('Select at least one employee.');return;}
     setBusy(true);
     setError('');
     try {
@@ -59,8 +64,8 @@ export function ProjectWorkAssignmentDrawer({project, customer, branch, onClose,
           customer: customer.id,
           project: project.id,
           branch: branch.id,
-          assigned_employee: Number(employee),
-          assigned_employees: [Number(employee)],
+          assigned_employee: employeesSelected[0],
+          assigned_employees: employeesSelected,
           categories: [],
           due_at: new Date(dueAt).toISOString(),
           location,
@@ -100,7 +105,7 @@ export function ProjectWorkAssignmentDrawer({project, customer, branch, onClose,
             {['High', 'Medium', 'Low'].map(value => <option key={value}>{value}</option>)}
           </select>
         </label>
-        <SearchSelect label="Assigned employee" required value={employee} onChange={setEmployee} options={employees.map(item => ({id:item.id,name:item.name}))}/>
+        <MultiSelect label="Assigned employees" value={employeesSelected} onChange={setEmployeesSelected} options={employees.map(item => ({id:item.id,name:item.name}))} disabled={busy || createdWorkId !== null}/>
         <label className="block text-[12.5px] font-medium text-slate-700">Due date and time
           <input required aria-label="Due date and time" type="datetime-local" className={inputBaseClass} value={dueAt} onChange={event => setDueAt(event.target.value)} />
         </label>
