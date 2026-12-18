@@ -394,6 +394,7 @@ export interface LeaveCalculationPreview {
   }[];
 }
 export interface Workspace {
+  organization?: {id:number;name:string};
   permissions: {manage_branches: boolean; manage_employees: boolean; view_all_branches: boolean; read_only?: boolean};
   branches: Option[]; roles: Option[]; designations: Option[];
   customer_branches?: Option[];

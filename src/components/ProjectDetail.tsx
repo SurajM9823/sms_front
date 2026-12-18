@@ -22,7 +22,7 @@ import {ProjectForm, ProjectFields, emptyProject, projectPayload, projectCustome
 
 type ProjectTab = 'overview' | 'timeline' | 'tasks' | 'documents' | 'contacts' | 'forms';
 type Project = {
-  id: number; name: string; customer: {id: number; name: string; mobile: string};
+  id: number; name: string; organization?: {id:number;name:string}; customer: {id: number; name: string; mobile: string};
   inquiry_id: number | null; inquiry: {id: number; status: string} | null;
   branch: {id: number; name: string}; project_type_id: number | null; stage_id: number | null;
   project_type: string | null; stage: string | null; assigned_employee: {id: number; name: string} | null;
@@ -73,6 +73,8 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
       customer: String(record.customer.id), branch: String(record.branch.id),
       project_type: String(record.project_type_id || ''), stage: String(record.stage_id || ''),
       assigned_employee: String(record.assigned_employee?.id || ''),
+      organization: String(record.organization?.id || ''),
+      ...Object.fromEntries(['company','consultant','contractor'].flatMap(prefix=>{const role=prefix==='company'?'Company':prefix==='consultant'?'Consultant':'Contractor';const item=record.contacts.find(contact=>contact.role===role);return [[`${prefix}_name`,item?.name||''],[`${prefix}_organization`,item?.organization_name||''],[`${prefix}_address`,item?.address||''],[`${prefix}_contact`,item?.organization_name||''],[`${prefix}_phone`,item?.mobile||''],[`${prefix}_email`,item?.email||'']]})),
     });
   }
 
@@ -195,7 +197,7 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
             </div>
           </form> : <dl className="record-facts grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
             {[
-              ['Customer', `${project.customer.name} · ${project.customer.mobile}`],
+              ['Organization', project.organization?.name], ['Customer', `${project.customer.name} · ${project.customer.mobile}`],
               ['Branch', project.branch.name], ['Assigned employee', project.assigned_employee?.name],
               ['Project type', project.project_type], ['Phase', project.stage], ['Status', project.status],
               ['Site address', project.site_address], ['Quantity', `${project.expected_quantity || '—'} ${project.quantity_unit}`],
