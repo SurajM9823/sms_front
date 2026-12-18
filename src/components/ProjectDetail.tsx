@@ -1,3 +1,4 @@
+import {RecordFollowUpButton} from './FollowUps';
 import {PdfDownloadButton} from './PdfDownloadButton';
 import {MapLink} from './MapLink';
 import {isLocationLabel} from '../utils/mapLocations';
@@ -70,7 +71,7 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
     setFields({
       ...emptyProject,
       ...Object.fromEntries(Object.keys(emptyProject).map(key => [key, String((record as unknown as Record<string, unknown>)[key] ?? '')])),
-      customer: String(record.customer.id), branch: String(record.branch.id),
+      interested_materials: (record.interested_materials||[]).join(', '), customer: String(record.customer.id), branch: String(record.branch.id),
       project_type: String(record.project_type_id || ''), stage: String(record.stage_id || ''),
       assigned_employee: String(record.assigned_employee?.id || ''),
       organization: String(record.organization?.id || ''),
@@ -158,7 +159,7 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
     <PageHeader title={project?.name || 'Project details'}
       description={project ? `${project.customer.name} · ${project.customer.mobile} · ${project.branch.name}` : 'Project overview, visits, documents and activity.'}
       actions={<>
-        {project && <><StatusBadge status={project.status} /><PdfDownloadButton path={`projects/${id}/pdf`} label="Download project PDF" filename={`project-${id}-report.pdf`} iconOnly={false}/></>}
+        {project && <><RecordFollowUpButton customerId={project.customer.id} inquiryId={project.inquiry_id} onSaved={()=>setNotice('Follow-up recorded.')}/><StatusBadge status={project.status} /><PdfDownloadButton path={`projects/${id}/pdf`} label="Download project PDF" filename={`project-${id}-report.pdf`} iconOnly={false}/></>}
         {project && project.status !== 'Completed' && <Button size="sm" disabled={busy}
           onClick={() => void run(() => mutate(`projects/${id}`, {status: 'Completed'}, 'PATCH'), 'Project marked as Completed.')}>
           <CheckCircle2 className="h-3.5 w-3.5" />Mark completed
@@ -183,7 +184,7 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
           {editing ? <form className="space-y-4" onSubmit={event => {
             event.preventDefault();
             void run(async () => {
-              await mutate(`projects/${id}`, {...projectPayload(fields), interested_materials: project.interested_materials || [], reason}, 'PATCH');
+              await mutate(`projects/${id}`, {...projectPayload(fields), reason}, 'PATCH');
               setEditing(false);
             }, 'Project saved.');
           }}>
@@ -200,7 +201,7 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
               ['Organization', project.organization?.name], ['Customer', `${project.customer.name} · ${project.customer.mobile}`],
               ['Branch', project.branch.name], ['Assigned employee', project.assigned_employee?.name],
               ['Project type', project.project_type], ['Phase', project.stage], ['Status', project.status],
-              ['Site address', project.site_address], ['Quantity', `${project.expected_quantity || '—'} ${project.quantity_unit}`],
+              ['Interested items', (project.interested_materials||[]).join(', ')], ['Site address', project.site_address], ['Quantity', `${project.expected_quantity || '—'} ${project.quantity_unit}`],
               ['Estimated value', `${project.currency} ${project.estimated_value || '—'}`],
               ['Expected completion', project.expected_completion], ['Notes', project.notes],
             ].map(([label, value]) => <div key={label}>

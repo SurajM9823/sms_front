@@ -167,16 +167,16 @@ export function WorkPage() {
   </div>;
 }
 
-function WorkDetail({id}:{id:number}) {
+export function WorkDetail({id,onClose}:{id:number;onClose?:()=>void}) {
   const workspace=useWorkspace();const [row,setRow]=useState<WorkRecord|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[success,setSuccess]=useState('');
   const [action,setAction]=useState(''),[notes,setNotes]=useState(''),[employee,setEmployee]=useState(''),[due,setDue]=useState('');
   const [participants,setParticipants]=useState<number[]>([]),[caption,setCaption]=useState('');
-  const [tab,setTab]=useState<'overview'|'report'|'activity'|'documents'|'forms'>(()=>{const value=new URLSearchParams(window.location.search).get('tab');return ['overview','report','activity','documents','forms'].includes(value||'')?value as 'overview'|'report'|'activity'|'documents'|'forms':'overview'});
+  const [tab,setTab]=useState<'overview'|'report'|'activity'|'documents'|'forms'>(()=>{const value=new URLSearchParams(window.location.search).get('tab');return !onClose&&['overview','report','activity','documents','forms'].includes(value||'')?value as 'overview'|'report'|'activity'|'documents'|'forms':'overview'});
   const [meeting,setMeeting]=useState<MeetingFields>({met_contacts:[],discussed:'',location:'',latitude:'',longitude:''});
   const [report,setReport]=useState({outcome:'',occurred_at:localInput(new Date()),next_action:'',next_date:''});
   const fileInput=useRef<HTMLInputElement>(null);
   async function load(resetDraft=true){const r=await get<WorkRecord>(`work/${id}`);setRow(r);if(resetDraft){setParticipants((r.assigned_employees||[r.assigned_employee]).map(e=>e.id));setMeeting({met_contacts:r.met_contacts||[],discussed:r.discussed||'',location:r.location,latitude:r.latitude||'',longitude:r.longitude||''});setDue(localInput(new Date(r.due_at)));setReport({outcome:r.outcome,occurred_at:r.occurred_at?localInput(new Date(r.occurred_at)):localInput(new Date()),next_action:r.next_action,next_date:r.next_date||''})}}
-  useEffect(()=>{const value=new URLSearchParams(window.location.search).get('tab');setTab(['overview','report','activity','documents','forms'].includes(value||'')?value as typeof tab:'overview');load().catch(e=>setError(e.message))},[id]);
+  useEffect(()=>{const value=new URLSearchParams(window.location.search).get('tab');setTab(!onClose&&['overview','report','activity','documents','forms'].includes(value||'')?value as typeof tab:'overview');load().catch(e=>setError(e.message))},[id]);
   async function upload(){
     const files=Array.from(fileInput.current?.files||[]);if(!files.length){setError('Choose a photo or PDF first.');return}setBusy(true);setError('');let completed=0;
     try{completed=await uploadWorkAttachments(id,files,caption);setSuccess(`${completed} attachment(s) saved.`);setCaption('')}catch(e){setError((e as Error).message)}finally{await load(false).catch(e=>setError(e.message));if(fileInput.current)fileInput.current.value='';setBusy(false)}
@@ -210,7 +210,7 @@ function WorkDetail({id}:{id:number}) {
   return <div className="space-y-4">
     <PageHeader title={row?.title||'Work details'}
       description={row?`${row.customer?`${row.customer.name} · ${row.customer.mobile}`:'Internal task'} · ${row.work_type}`:'Work assignment, visit report and history.'}
-      actions={<>{row&&<><StatusBadge status={row.status}/><PdfDownloadButton path={`work/${id}/pdf`} label="Download visit / work PDF" filename={`work-${id}-report.pdf`} iconOnly={false}/></>}<Button size="sm" variant="secondary" onClick={()=>visitUrl('/work')}>Back to work</Button></>}/>
+      actions={<>{row&&<><StatusBadge status={row.status}/><PdfDownloadButton path={`work/${id}/pdf`} label="Download visit / work PDF" filename={`work-${id}-report.pdf`} iconOnly={false}/></>}<Button size="sm" variant="secondary" onClick={()=>onClose?onClose():visitUrl('/work')}>{onClose?'Close visit':'Back to work'}</Button></>}/>
     <Notice error={error}/>
     {success&&<p role="status" className="rounded border border-green-200 bg-green-50 p-3 text-sm text-green-800">{success}</p>}
     {!row?<p role="status" className="text-sm text-slate-500">Loading work record…</p>:<>
@@ -225,7 +225,7 @@ function WorkDetail({id}:{id:number}) {
           {row.inquiry_id&&row.customer&&<Button size="sm" variant="secondary" onClick={()=>visitUrl(`/customers/${row.customer!.id}/inquiries`)}>Open inquiry #{row.inquiry_id}</Button>}
         </div>
       </div>
-      <Tabs tabs={tabs} activeTab={tab} onChange={value=>{setTab(value as typeof tab);const params=new URLSearchParams(window.location.search);params.set('tab',value);visitUrl(window.location.pathname+'?'+params)}}/>
+      <Tabs tabs={tabs} activeTab={tab} onChange={value=>{setTab(value as typeof tab);if(onClose)return;const params=new URLSearchParams(window.location.search);params.set('tab',value);visitUrl(window.location.pathname+'?'+params)}}/>
       {tab==='overview'&&<section className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
         <div><h2 className="text-sm font-semibold text-slate-900">Assignment details</h2><p className="text-xs text-slate-500">Schedule, ownership and instructions for this visit or task.</p></div>
         <dl className="record-facts grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">

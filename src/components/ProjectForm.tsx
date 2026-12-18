@@ -8,15 +8,15 @@ import type {OrganizationOptions} from './OrganizationSwitcher';
 import {useAuth} from '../context/AuthContext';
 
 export const statuses=['Planned','Active','On Hold','Completed','Cancelled'];
-export type Catalog={types:{id:number;name:string}[];stages:{id:number;name:string}[]};
-export const emptyProject={organization:'',customer:'',branch:'',name:'',project_type:'',stage:'',site_address:'',expected_quantity:'',quantity_unit:'',estimated_value:'',currency:'NPR',expected_completion:'',status:'Planned',notes:'',assigned_employee:'',company_name:'',company_address:'',company_contact:'',company_phone:'',company_email:'',consultant_name:'',consultant_organization:'',consultant_address:'',consultant_contact:'',consultant_phone:'',consultant_email:'',contractor_name:'',contractor_organization:'',contractor_address:'',contractor_contact:'',contractor_phone:'',contractor_email:''};
+export type Catalog={types:{id:number;name:string}[];stages:{id:number;name:string}[];units?:string[];interest_categories?:string[]};
+export const emptyProject={organization:'',customer:'',branch:'',name:'',project_type:'',stage:'',site_address:'',interested_materials:'',expected_quantity:'',quantity_unit:'',estimated_value:'',currency:'NPR',expected_completion:'',status:'Planned',notes:'',assigned_employee:'',company_name:'',company_address:'',company_contact:'',company_phone:'',company_email:'',consultant_name:'',consultant_organization:'',consultant_address:'',consultant_contact:'',consultant_phone:'',consultant_email:'',contractor_name:'',contractor_organization:'',contractor_address:'',contractor_contact:'',contractor_phone:'',contractor_email:''};
 export type ProjectFields=typeof emptyProject;
-export function projectPayload(f:ProjectFields){const contacts=(prefix:string)=>({name:f[`${prefix}_name` as keyof ProjectFields],organization_name:f[`${prefix}_organization` as keyof ProjectFields]||f[`${prefix}_contact` as keyof ProjectFields],address:f[`${prefix}_address` as keyof ProjectFields],mobile:f[`${prefix}_phone` as keyof ProjectFields],email:f[`${prefix}_email` as keyof ProjectFields],notes:''});return {...f,project_contacts:{company:contacts('company'),consultant:contacts('consultant'),contractor:contacts('contractor')},...Object.fromEntries(['organization','customer','branch','project_type','stage','assigned_employee'].map(key=>[key,f[key as keyof ProjectFields]?Number(f[key as keyof ProjectFields]):null])),interested_materials:[]};}
+export function projectPayload(f:ProjectFields){const contacts=(prefix:string)=>({name:f[`${prefix}_name` as keyof ProjectFields],organization_name:f[`${prefix}_organization` as keyof ProjectFields]||f[`${prefix}_contact` as keyof ProjectFields],address:f[`${prefix}_address` as keyof ProjectFields],mobile:f[`${prefix}_phone` as keyof ProjectFields],email:f[`${prefix}_email` as keyof ProjectFields],notes:''});return {...f,project_contacts:{company:contacts('company'),consultant:contacts('consultant'),contractor:contacts('contractor')},...Object.fromEntries(['organization','customer','branch','project_type','stage','assigned_employee'].map(key=>[key,f[key as keyof ProjectFields]?Number(f[key as keyof ProjectFields]):null])),interested_materials:f.interested_materials.split(/[,\n]/).map(x=>x.trim()).filter(Boolean)};}
 export function ProjectForm({value:f,onChange:set,catalog,customers}:{value:ProjectFields;onChange:(f:ProjectFields)=>void;catalog:Catalog;customers:{id:number;name:string;mobile:string}[]}){
  const w=useWorkspace();
  const {selectOrganization}=useAuth();
  const [organizations,setOrganizations]=React.useState<{id:number;name:string}[]>([]);
- React.useEffect(()=>{get<OrganizationOptions>('organizations').then(result=>setOrganizations(result.organizations)).catch(()=>setOrganizations([]));},[]);
+ React.useEffect(()=>{get<OrganizationOptions>('organizations').then(result=>setOrganizations(result.organizations||[])).catch(()=>setOrganizations([]));},[]);
  const field=(key:keyof ProjectFields,label:string,type='text',required=false)=>(
   <label className="block text-[12.5px] font-medium text-slate-700" key={key}>
    {label}{required&&<span className="text-red-500 ml-0.5">*</span>}
@@ -43,8 +43,9 @@ export function ProjectForm({value:f,onChange:set,catalog,customers}:{value:Proj
    {select('stage','Phase',catalog.stages)}
    {select('status','Status',statuses.map(s=>({id:s,name:s})),true)}
    <SiteLocationPicker label="Site address" value={{location:f.site_address,latitude:'',longitude:''}} onChange={selection=>set({...f,site_address:selection.location})}/>
-   {field('expected_quantity','Expected quantity','number')}
-   {field('quantity_unit','Quantity unit')}
+   {field('expected_quantity','Expected quantity')}
+   <label className="block text-[12.5px] font-medium text-slate-700">Quantity unit<input aria-label="Quantity unit" className={inputBaseClass} list="project-quantity-units" maxLength={200} value={f.quantity_unit} onChange={e=>set({...f,quantity_unit:e.target.value})}/><datalist id="project-quantity-units">{catalog.units?.map(unit=><option key={unit} value={unit}/>)}</datalist><span className="text-xs text-slate-500">Choose a saved unit or type a new one, e.g. BHK, rooms, plot area.</span></label>
+   <label className="block text-[12.5px] font-medium text-slate-700 sm:col-span-2">Interest items / categories<input aria-label="Interest items / categories" className={inputBaseClass} value={f.interested_materials} onChange={e=>set({...f,interested_materials:e.target.value})} placeholder="Type custom categories, separated by commas"/><select aria-label="Add interest category" className={inputBaseClass} value="" onChange={e=>{if(e.target.value)set({...f,interested_materials:[...new Set([...f.interested_materials.split(',').map(x=>x.trim()).filter(Boolean),e.target.value])].join(', ')})}}><option value="">Add an item category</option>{catalog.interest_categories?.map(name=><option key={name}>{name}</option>)}</select><span className="text-xs text-slate-500">Custom categories are saved with the project and available next time.</span></label>
    {field('estimated_value','Estimated value','number')}
    {field('currency','Currency','text',true)}
    {field('expected_completion','Expected completion date','date')}
