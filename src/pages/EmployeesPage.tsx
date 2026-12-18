@@ -1,3 +1,5 @@
+import {MapLink} from '../components/MapLink';
+import {isLocationLabel} from '../utils/mapLocations';
 import React, {useEffect, useState} from 'react';
 import {useApp} from '../context/AppContext';
 import {useAuth} from '../context/AuthContext';
@@ -162,6 +164,6 @@ export function EmployeesPage() {
         <div className="flex gap-2"><Button type="submit" disabled={busy}>{busy ? 'Saving...' : editing ? 'Save employee' : 'Create employee and user'}</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button></div>
       </form>
     </Modal>
-    <Modal open={!!viewing} onClose={() => setViewing(null)} title={viewing?.full_name || 'Employee details'} maxWidthClass="max-w-3xl">{viewing && <dl className="grid grid-cols-2 gap-4">{Object.entries({Username: viewing.username, 'Employee code': viewing.employee_code, Branch: viewing.branch.name, Role: viewing.role?.name, Designation: viewing.designation.name, Department: viewing.department, Phone: viewing.phone, Email: viewing.email, Address: viewing.address, 'Joining date': viewing.joined_on, Birthday: viewing.date_of_birth, 'Daily report': viewing.daily_report_required ? 'Required' : 'Optional', Status: viewing.status}).map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd>{value || '-'}</dd></div>)}</dl>}</Modal>
+    <Modal open={!!viewing} onClose={() => setViewing(null)} title={viewing?.full_name || 'Employee details'} maxWidthClass="max-w-3xl">{viewing && <dl className="grid grid-cols-2 gap-4">{Object.entries({Username: viewing.username, 'Employee code': viewing.employee_code, Branch: viewing.branch.name, Role: viewing.role?.name, Designation: viewing.designation.name, Department: viewing.department, Phone: viewing.phone, Email: viewing.email, Address: viewing.address, 'Joining date': viewing.joined_on, Birthday: viewing.date_of_birth, 'Daily report': viewing.daily_report_required ? 'Required' : 'Optional', Status: viewing.status}).map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd>{isLocationLabel(label)?<MapLink value={String(value||'')}/>:value || '-'}</dd></div>)}</dl>}</Modal>
   </div>;
 }

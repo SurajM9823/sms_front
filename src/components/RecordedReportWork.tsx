@@ -1,3 +1,4 @@
+import {MapLink} from './MapLink';
 import React,{useEffect,useState} from 'react';
 import {get,ReportSource} from '../api/workspace';
 import {visitUrl} from '../navigation';
@@ -9,7 +10,7 @@ export function ReportSourceTable({sources,selected,onSelect}:{sources:ReportSou
   ...(onSelect?[{label:'Include',cell:(source:ReportSource)=><input aria-label={`Include ${source.title}`} type="checkbox" checked={selected?.includes(source.key)||false} onChange={e=>onSelect(source.key,e.target.checked)}/>}]:[]),
   {label:'Recorded work',cell:source=><>{onSelect?<a className="text-blue-800 underline" href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>:<button type="button" className="text-blue-800 underline text-left" onClick={()=>visitUrl(source.url)}>{source.title}</button>}<p className="text-xs text-slate-500">{source.type} · {source.status}</p></>},
   {label:'Customer / project',cell:source=><>{source.customer}<p className="text-xs">{source.project}</p></>},
-  {label:'Date / location',cell:source=><>{new Date(source.date).toLocaleString()}<p className="text-xs text-slate-500">{source.date_basis}</p><p>{source.location}</p></>},
+  {label:'Date / location',cell:source=><>{new Date(source.date).toLocaleString()}<p className="text-xs text-slate-500">{source.date_basis}</p><p><MapLink value={source.location}/></p></>},
   {label:'Discussion / outcome',cell:source=><div className="max-w-sm text-xs whitespace-pre-wrap">{source.people&&<p>{source.people}</p>}{source.discussed&&<p>{source.discussed}</p>}{source.outcome&&<p>{source.outcome}</p>}{source.next_action&&<p>{source.next_action} {source.next_date}</p>}{source.files?.map(file=><a key={file.id} href={file.url} className="block text-blue-800 underline">{file.name}</a>)}</div>}
  ]}/>;
 }

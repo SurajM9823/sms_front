@@ -1,6 +1,8 @@
 import React from 'react';
 import {StatusBadge} from './ui/StatusBadge';
 import {visitUrl} from '../navigation';
+import {MapText} from './MapLink';
+import {PdfDownloadButton} from './PdfDownloadButton';
 
 export interface ActivityTimelineEntry {
   id: string;
@@ -10,6 +12,8 @@ export interface ActivityTimelineEntry {
   description?: string;
   status?: string;
   href?: string;
+  pdfPath?: string;
+  pdfActivity?: string;
 }
 
 export function ActivityTimeline({items, emptyText}: {items: ActivityTimelineEntry[]; emptyText: string}) {
@@ -32,9 +36,12 @@ export function ActivityTimeline({items, emptyText}: {items: ActivityTimelineEnt
                 {item.actor ? ` · ${item.actor}` : ''}
               </p>
             </div>
-            {item.status && <StatusBadge status={item.status} />}
+            <div className="flex items-center gap-2">
+              {item.status && <StatusBadge status={item.status} />}
+              {item.pdfPath&&<PdfDownloadButton path={item.pdfPath} query={item.pdfActivity?{activity:item.pdfActivity}:{}} label={`Download PDF: ${item.title}`} filename={`activity-${item.id}.pdf`}/>}
+            </div>
           </div>
-          {item.description && <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{item.description}</p>}
+          {item.description && <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700"><MapText value={item.description}/></p>}
         </div>
       </article>)}
     </div>

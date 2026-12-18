@@ -469,3 +469,13 @@ export async function exportRecords(path: string, query: Params, format: 'csv' |
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
   }
 }
+
+export async function downloadPdf(path: string, query: Params = {}, filename = 'activity-report.pdf') {
+  const response=await fetch(url(path,query),{credentials:'include',cache:'no-store',headers:{Accept:'application/pdf'}});
+  if(!response.ok){await checked(response);throw new Error('PDF download failed.');}
+  if(!response.headers.get('content-type')?.includes('application/pdf'))throw new Error('The server did not return a PDF. Deploy the updated backend.');
+  const objectUrl=URL.createObjectURL(await response.blob());
+  const link=document.createElement('a');
+  link.href=objectUrl;link.download=filename;document.body.appendChild(link);link.click();link.remove();
+  window.setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
+}

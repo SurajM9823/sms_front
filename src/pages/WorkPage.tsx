@@ -1,3 +1,6 @@
+import {PdfDownloadButton} from '../components/PdfDownloadButton';
+import {MapLink} from '../components/MapLink';
+import {isLocationLabel} from '../utils/mapLocations';
 import {LinkedCustomForms} from './CustomFormEntry';
 import {MultiSelect} from '../components/ui/MultiSelect';
 import {ProductCategorySelect} from '../components/ProductCategorySelect';
@@ -144,7 +147,7 @@ export function WorkPage() {
       {label:'Work',cell:r=><><a href={`/work/${r.id}`} className="text-blue-800 underline" onClick={e=>{e.preventDefault();visitUrl(`/work/${r.id}`)}}>{r.title}</a><p>{r.work_type} · {r.priority}</p></>},
       {label:'Customer / project',cell:r=><>{r.customer?.name||'Internal task'}<p>{r.customer?.mobile||''}</p><p>{r.project?.name}</p></>},
       {label:'Employees',cell:r=>r.assigned_employees?.map(e=>e.name).join(', ')||r.assigned_employee.name},{label:'Products / categories',cell:r=>r.categories?.map(c=>c.name).join(', ')||'-'},{label:'Branch',cell:r=>r.branch.name},{label:'Status',cell:r=><>{r.status}{r.overdue&&<p className="text-red-700">Overdue</p>}</>},
-      {label:'Due',cell:r=>new Date(r.due_at).toLocaleString()},{label:'Location',cell:r=>r.location},{label:'People met',cell:r=>r.met_contacts?.map(p=>`${p.name} ${p.phone}`).join('; ')||'-'},{label:'Discussed',cell:r=>r.discussed||'-'},{label:'Outcome / next action',cell:r=><>{r.outcome}<p>{r.next_action} {r.next_date}</p></>}
+      {label:'Due',cell:r=>new Date(r.due_at).toLocaleString()},{label:'Location',cell:r=><MapLink value={r.location} latitude={r.latitude} longitude={r.longitude}/>},{label:'People met',cell:r=>r.met_contacts?.map(p=>`${p.name} ${p.phone}`).join('; ')||'-'},{label:'Discussed',cell:r=>r.discussed||'-'},{label:'Outcome / next action',cell:r=><>{r.outcome}<p>{r.next_action} {r.next_date}</p></>}
     ]}/><ServerPagination data={directory.data} setPage={setPage} setSize={setSize}/>
     <Drawer open={open} onClose={()=>{if(!busy)setOpen(false)}} title="Add work / site visit" widthClass="max-w-2xl"><form onSubmit={save} className="space-y-5"><Notice error={error}/>{createdWorkId&&<p role="status" className="text-sm text-amber-800">Work has been created. Retry to finish uploading its selected documents.</p>}<fieldset disabled={busy||createdWorkId!==null} className="grid sm:grid-cols-2 gap-4">
       <TextField label="Title / issue" required value={draft.title} onChange={v=>setDraft({...draft,title:v})}/>
@@ -196,7 +199,7 @@ function WorkDetail({id}:{id:number}) {
       ].filter(Boolean).join('\n'),
       status:event.snapshot.status,
     })),
-  ]:[];
+  ].map(item=>({...item,pdfPath:`work/${id}/pdf`,pdfActivity:item.id})):[];
   const tabs=[
     {id:'overview',label:'Overview'},
     {id:'report',label:'Visit report'},
@@ -207,7 +210,7 @@ function WorkDetail({id}:{id:number}) {
   return <div className="space-y-4">
     <PageHeader title={row?.title||'Work details'}
       description={row?`${row.customer?`${row.customer.name} · ${row.customer.mobile}`:'Internal task'} · ${row.work_type}`:'Work assignment, visit report and history.'}
-      actions={<>{row&&<StatusBadge status={row.status}/>}<Button size="sm" variant="secondary" onClick={()=>visitUrl('/work')}>Back to work</Button></>}/>
+      actions={<>{row&&<><StatusBadge status={row.status}/><PdfDownloadButton path={`work/${id}/pdf`} label="Download visit / work PDF" filename={`work-${id}-report.pdf`} iconOnly={false}/></>}<Button size="sm" variant="secondary" onClick={()=>visitUrl('/work')}>Back to work</Button></>}/>
     <Notice error={error}/>
     {success&&<p role="status" className="rounded border border-green-200 bg-green-50 p-3 text-sm text-green-800">{success}</p>}
     {!row?<p role="status" className="text-sm text-slate-500">Loading work record…</p>:<>
@@ -232,7 +235,7 @@ function WorkDetail({id}:{id:number}) {
             'Lead employee':row.assigned_employee.name,
             Employees:row.assigned_employees?.map(person=>person.name).join(', ')||row.assigned_employee.name,
             'Products / categories':row.categories?.map(category=>category.name).join(', ')||'—',
-          }).map(([label,value])=><div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800">{value||'—'}</dd></div>)}
+          }).map(([label,value])=><div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800">{isLocationLabel(label)?<MapLink value={String(value||'')} latitude={row.latitude} longitude={row.longitude}/>:value||'—'}</dd></div>)}
         </dl>
         <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
           {row.actions.map(item=><Button key={item} size="sm" disabled={busy} onClick={()=>{setAction(item);setError('');setSuccess('')}}>{labels[item]}</Button>)}
@@ -266,7 +269,7 @@ function WorkDetail({id}:{id:number}) {
             ['Discussed',row.discussed],['People met',row.met_contacts?.map(person=>`${person.name} · ${person.phone}${person.role?` · ${person.role}`:''}`).join('\n')],
             ['Location',row.location],['Coordinates',row.latitude&&row.longitude?`${row.latitude}, ${row.longitude}`:''],
             ['Next action',row.next_action],['Next action date',row.next_date],
-          ].map(([label,value])=><div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800">{value||'—'}</dd></div>)}
+          ].map(([label,value])=><div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800">{isLocationLabel(label)?<MapLink value={String(value||'')} latitude={row.latitude} longitude={row.longitude}/>:value||'—'}</dd></div>)}
         </dl>:<p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">No visit report has been submitted yet.</p>}
       </section>}
       {tab==='activity'&&<section className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 sm:p-5">

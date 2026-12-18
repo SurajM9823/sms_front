@@ -1,3 +1,5 @@
+import {PdfDownloadButton} from '../components/PdfDownloadButton';
+import {MapLink} from '../components/MapLink';
 import {get, Directory} from '../api/workspace';
 import {projectCustomers} from '../components/ProjectForm';
 import React, {useState, useEffect} from 'react';
@@ -58,7 +60,7 @@ export function SiteVisitsPage({embedded = false}:{embedded?: boolean}){
     <LiveTable rows={directory.data.results} loading={directory.loading} error={directory.error} columns={[
       {label:'Visit',cell:r=><>{new Date(r.occurred_at).toLocaleString()}<p>{r.type}</p>{r.work_id&&<Button size="sm" onClick={()=>visitUrl(`/work/${r.work_id}`)}>Open work</Button>}</>},
       {label:'Customer / project',cell:r=><>{r.customer.name}<p>{r.customer.mobile}</p><p>{r.project}</p></>},
-      {label:'Employee / branch',cell:r=><>{r.employees||r.employee}<p>{r.branch}</p></>},{label:'Location',cell:r=>r.location},
+      {label:'Employee / branch',cell:r=><>{r.employees||r.employee}<p>{r.branch}</p></>},{label:'PDF',cell:r=><PdfDownloadButton path={r.work_id?`work/${r.work_id}/pdf`:`site-visits/${r.id}/pdf`} label={`Download site visit PDF: ${r.customer.name}`} filename={`site-visit-${r.id}.pdf`}/>},{label:'Location',cell:r=><MapLink value={r.location} latitude={r.latitude} longitude={r.longitude}/>},
       {label:'Products / categories',cell:r=>r.categories||'-'},{label:'People met / phone',cell:r=>r.people_met||'-'},{label:'Discussed',cell:r=>r.discussed||'-'},{label:'Coordinates',cell:r=>r.latitude&&r.longitude?`${r.latitude}, ${r.longitude}`:'-'},{label:'Photos / documents',cell:r=><>{r.attachments?.length||0}{r.work_id&&<Button size="sm" onClick={()=>visitUrl(`/work/${r.work_id}`)}>View record / images</Button>}</>},{label:'Status',cell:r=>r.status},{label:'Outcome',cell:r=>r.outcome},{label:'Next action',cell:r=><>{r.next_action}<p>{r.next_date}</p></>}
     ]}/><ServerPagination data={directory.data} setPage={setPage} setSize={setSize}/>
   </div>;

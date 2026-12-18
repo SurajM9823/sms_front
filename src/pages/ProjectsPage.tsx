@@ -1,3 +1,4 @@
+import {MapLink} from '../components/MapLink';
 import {useRoute, visitUrl} from '../navigation';
 import React,{useEffect,useState} from 'react';
 import {Eye} from 'lucide-react';
@@ -35,7 +36,7 @@ export function ProjectTable({rows,onSelect}:{rows:ProjectRow[];onSelect?:(id:nu
         ):(
          <span className="font-medium text-[#0F172A]">{r.name}</span>
         )}
-        <div className="text-[11.5px] text-slate-500">{r.site_address||'-'}</div>
+        <div className="text-[11.5px] text-slate-500"><MapLink value={r.site_address}/></div>
        </td>
        <td className="px-3 py-2.5">
         <div className="text-[#0F172A]">{r.customer.name}</div>
@@ -49,7 +50,7 @@ export function ProjectTable({rows,onSelect}:{rows:ProjectRow[];onSelect?:(id:nu
        <td className="px-3 py-2.5 tabular-nums text-slate-600 whitespace-nowrap">{r.expected_completion||'-'}</td>
        <td className="px-3 py-2.5 text-xs">{r.branch?.name||'-'}</td>
        <td className="px-3 py-2.5 text-xs">{r.assigned_employee?.name||'-'}</td>
-       <td className="px-3 py-2.5 text-xs">{r.site_address||'-'}</td>
+       <td className="px-3 py-2.5 text-xs"><MapLink value={r.site_address}/></td>
        <td className="px-3 py-2.5 text-xs">{r.expected_quantity||'-'} {r.quantity_unit}</td>
        <td className="px-3 py-2.5 text-xs whitespace-pre-wrap">{r.notes||'-'}</td>
        {onSelect&&(

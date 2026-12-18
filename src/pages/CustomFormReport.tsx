@@ -1,3 +1,5 @@
+import {MapLink} from '../components/MapLink';
+import {isLocationLabel} from '../utils/mapLocations';
 import {formSourceHref} from '../components/formLinks';
 import React,{useEffect,useState} from 'react';
 import {FormSchema,FormField,choiceTypes,numericTypes,multiTypes,layoutTypes,fieldTypes} from '../api/customForms';
@@ -39,7 +41,7 @@ export function CustomFormReport({id}:{id:number}){
   {data?.can_configure&&<Button onClick={()=>setConfig(Object.fromEntries(fields.filter(field=>!layoutTypes.includes(field.type)).map(field=>[field.key,{report_column:field.report_column,filterable:field.filterable,sortable:field.sortable}])))}>Configure report fields</Button>}
   {config&&<section className="space-y-3"><LiveTable rows={fields.filter(field=>config[field.key]).map((field,index)=>({...field,id:index}))} loading={false} error="" columns={[{label:'Field',cell:field=>field.label},{label:'Type',cell:field=>fieldTypes.find(([type])=>type===field.type)?.[1]||field.type},...(['report_column','filterable','sortable'] as const).map((flag,index)=>({label:['Report column','Filter','Sort'][index],cell:(field:FormField&{id:number})=><input type="checkbox" aria-label={`${['Column','Filter','Sort'][index]} ${field.label}`} checked={config[field.key][flag]} disabled={flag==='sortable'&&multiTypes.includes(field.type)} onChange={e=>setConfig({...config,[field.key]:{...config[field.key],[flag]:e.target.checked}})}/>}))]}/><div className="flex gap-2"><Button disabled={savingConfig} onClick={()=>void saveConfig()}>Save report settings</Button><Button onClick={()=>setConfig(null)}>Cancel</Button></div></section>}
   <ExportActions path={`custom-forms/${id}/report`} query={query} disabled={loading||!!error}/>
-  <LiveTable rows={data?.results||[]} loading={loading} error="" columns={[...(data?.columns||[]).map(column=>({label:column.label,cell:(row:ReportRow)=><span className="text-[12.5px]">{column.key==='created_at'?new Date(String(row[column.key])).toLocaleString():String(row[column.key]??'—')}</span>})),{label:'Actions',cell:(row:ReportRow)=><Button size="sm" onClick={()=>visitUrl(`/forms/submissions/${row.id}`)}>Open</Button>}]}/>
+  <LiveTable rows={data?.results||[]} loading={loading} error="" columns={[...(data?.columns||[]).map(column=>({label:column.label,cell:(row:ReportRow)=><span className="text-[12.5px]">{data?.schema.fields.find(field=>field.key===column.key)?.type==='address'||isLocationLabel(column.label)?<MapLink value={String(row[column.key]??'')}/>:column.key==='created_at'?new Date(String(row[column.key])).toLocaleString():String(row[column.key]??'—')}</span>})),{label:'Actions',cell:(row:ReportRow)=><Button size="sm" onClick={()=>visitUrl(`/forms/submissions/${row.id}`)}>Open</Button>}]}/>
   {data&&<ServerPagination data={data} setPage={page=>navigate({page})} setSize={page_size=>navigate({page_size,page:1})}/>}
  </div>;
 }

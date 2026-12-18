@@ -1,6 +1,8 @@
 import React, {useEffect, useState} from 'react';
 import {MapPin, Search} from 'lucide-react';
 import {inputBaseClass} from './ui/FormControls';
+import {googleMapsUrl,locationCoordinates} from '../utils/mapLocations';
+import {MapLink} from './MapLink';
 
 export interface SiteLocation {
   location: string;
@@ -14,10 +16,11 @@ interface SearchResult {
   lon: string;
 }
 
-export function SiteLocationPicker({value, onChange, disabled = false}: {
+export function SiteLocationPicker({value, onChange, disabled = false, label = 'Site location'}: {
   value: SiteLocation;
   onChange: (selection: SiteLocation) => void;
   disabled?: boolean;
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -35,6 +38,10 @@ export function SiteLocationPicker({value, onChange, disabled = false}: {
   async function search() {
     const searchText = query.trim();
     if (!searchText || busy) return;
+    if(googleMapsUrl(searchText)||locationCoordinates(searchText)){
+      onChange({location:searchText,...(locationCoordinates(searchText)||{latitude:'',longitude:''})});
+      setResults([]);setError('');return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -56,7 +63,7 @@ export function SiteLocationPicker({value, onChange, disabled = false}: {
   function choose(result: SearchResult) {
     const latitude = Number(result.lat);
     const longitude = Number(result.lon);
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude)>90 || Math.abs(longitude)>180) {
       setError('The selected map result has invalid coordinates. Choose another result.');
       return;
     }
@@ -78,11 +85,11 @@ export function SiteLocationPicker({value, onChange, disabled = false}: {
     : '';
 
   return <div className="sm:col-span-2">
-    <label className="block text-[12.5px] font-medium text-slate-700">Site location
+    <label className="block text-[12.5px] font-medium text-slate-700">{label}
       <div className="mt-1 flex">
-        <input aria-label="Site location" maxLength={500} className={`${inputBaseClass} rounded-r-none`} value={value.location} disabled={disabled} onChange={event => {
+        <input aria-label={label} placeholder="Address, coordinates or Google Maps link" maxLength={4096} className={`${inputBaseClass} rounded-r-none`} value={value.location} disabled={disabled} onChange={event => {
           setSelected(null);
-          onChange({location: event.target.value, latitude: '', longitude: ''});
+          onChange({location: event.target.value, ...(locationCoordinates(event.target.value)||{latitude:'',longitude:''})});
         }} />
         <button type="button" aria-label="Choose site location on map" title="Search and select an area on the map" disabled={disabled} onClick={() => {
           setOpen(current => !current);
@@ -93,6 +100,7 @@ export function SiteLocationPicker({value, onChange, disabled = false}: {
         </button>
       </div>
     </label>
+    {(value.location||value.latitude&&value.longitude)&&<div className="mt-1 text-xs"><MapLink value={value.location} latitude={value.latitude} longitude={value.longitude} label="Open map"/></div>}
     {open && <div role="region" aria-label="Map location picker" className="mt-3 space-y-3 rounded border border-slate-200 bg-slate-50 p-3">
       <div className="flex gap-2">
         <input aria-label="Search map area" className={inputBaseClass} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {

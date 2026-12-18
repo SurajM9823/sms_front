@@ -424,11 +424,12 @@ export function DocumentsPage() {
               aria-label="Upload documents"
               type="file"
               multiple
-              accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx,.txt,.csv,.dxf,.dwg"
+              accept=".pdf,.png,.jpg,.jpeg,.webp,.avif,.docx,.xlsx,.pptx,.txt,.csv,.dxf,.dwg"
               onChange={event => setUploadFiles(Array.from(event.target.files || []))}
               className="mt-1 block w-full cursor-pointer rounded-md border border-slate-300 bg-white text-sm text-slate-700 shadow-sm file:mr-3 file:cursor-pointer file:border-0 file:border-r file:border-solid file:border-slate-300 file:bg-slate-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
               disabled={busy}
             />
+            <span className="mt-1 block text-[11px] font-normal text-slate-500">Images are optimized and saved as AVIF.</span>
           </label>
           {!selectedFolder && (
             <label className="text-xs font-medium text-slate-700">

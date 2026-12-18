@@ -3,6 +3,7 @@ import React from 'react';
 import {useWorkspace} from '../context/WorkspaceContext';
 import {inputBaseClass, textareaBaseClass} from './ui/FormControls';
 import {SearchSelect} from './ui/SearchSelect';
+import {SiteLocationPicker} from './SiteLocationPicker';
 
 export const statuses=['Planned','Active','On Hold','Completed','Cancelled'];
 export type Catalog={types:{id:number;name:string}[];stages:{id:number;name:string}[]};
@@ -35,7 +36,7 @@ export function ProjectForm({value:f,onChange:set,catalog,customers}:{value:Proj
    {select('project_type','Project type',catalog.types)}
    {select('stage','Phase',catalog.stages)}
    {select('status','Status',statuses.map(s=>({id:s,name:s})),true)}
-   {field('site_address','Site address')}
+   <SiteLocationPicker label="Site address" value={{location:f.site_address,latitude:'',longitude:''}} onChange={selection=>set({...f,site_address:selection.location})}/>
    {field('expected_quantity','Expected quantity','number')}
    {field('quantity_unit','Quantity unit')}
    {field('estimated_value','Estimated value','number')}

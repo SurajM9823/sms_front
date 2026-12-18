@@ -1,3 +1,5 @@
+import {MapLink} from '../components/MapLink';
+import {isLocationLabel} from '../utils/mapLocations';
 import React, {useState} from 'react';
 import {useWorkspace} from '../context/WorkspaceContext';
 import {BranchRecord, mutate} from '../api/workspace';
@@ -78,6 +80,6 @@ export function BranchesPage() {
       <div className="flex gap-2"><Button type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save branch'}</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button></div></form>
     </Modal>
     <Modal open={!!adminBranch && owner} onClose={() => !busy && setAdminBranch(null)} title={`Add administrator - ${adminBranch?.name || ''}`}><form className="space-y-4" onSubmit={saveAdmin}><Notice error={error} /><AccountFields value={account} onChange={setAccount} /><p className="text-xs text-slate-500">This account manages employees in this branch. It cannot create branches or view other branches.</p><Button type="submit" disabled={busy}>{busy ? 'Saving...' : 'Create administrator'}</Button></form></Modal>
-    <Modal open={!!viewing} onClose={() => setViewing(null)} title={viewing?.name || 'Branch details'}>{viewing && <dl className="grid grid-cols-2 gap-4">{Object.entries({Code: viewing.code, Address: viewing.address, Phone: viewing.phone, Email: viewing.email, Status: viewing.status, Employees: viewing.employee_count, Administrator: viewing.admin?.name, Username: viewing.admin?.username}).map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd>{value ?? '-'}</dd></div>)}</dl>}</Modal>
+    <Modal open={!!viewing} onClose={() => setViewing(null)} title={viewing?.name || 'Branch details'}>{viewing && <dl className="grid grid-cols-2 gap-4">{Object.entries({Code: viewing.code, Address: viewing.address, Phone: viewing.phone, Email: viewing.email, Status: viewing.status, Employees: viewing.employee_count, Administrator: viewing.admin?.name, Username: viewing.admin?.username}).map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd>{isLocationLabel(label)?<MapLink value={String(value||'')}/>:value ?? '-'}</dd></div>)}</dl>}</Modal>
   </div>;
 }

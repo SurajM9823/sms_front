@@ -1,3 +1,6 @@
+import {PdfDownloadButton} from './PdfDownloadButton';
+import {MapLink} from './MapLink';
+import {isLocationLabel} from '../utils/mapLocations';
 import React, {useEffect, useRef, useState} from 'react';
 import {CheckCircle2} from 'lucide-react';
 import {get, mutate} from '../api/workspace';
@@ -138,7 +141,7 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
       description: `${work.title} · due ${new Date(work.due_at).toLocaleString()}${work.outcome ? `\n${work.outcome}` : ''}`,
       status: work.status, href: `/work/${work.id}`,
     })),
-  ] : [];
+  ].map(item=>({...item,pdfPath:`projects/${id}/pdf`,pdfActivity:item.id})) : [];
 
   const tabs = [
     {id: 'overview', label: 'Overview'},
@@ -153,7 +156,7 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
     <PageHeader title={project?.name || 'Project details'}
       description={project ? `${project.customer.name} · ${project.customer.mobile} · ${project.branch.name}` : 'Project overview, visits, documents and activity.'}
       actions={<>
-        {project && <StatusBadge status={project.status} />}
+        {project && <><StatusBadge status={project.status} /><PdfDownloadButton path={`projects/${id}/pdf`} label="Download project PDF" filename={`project-${id}-report.pdf`} iconOnly={false}/></>}
         {project && project.status !== 'Completed' && <Button size="sm" disabled={busy}
           onClick={() => void run(() => mutate(`projects/${id}`, {status: 'Completed'}, 'PATCH'), 'Project marked as Completed.')}>
           <CheckCircle2 className="h-3.5 w-3.5" />Mark completed
@@ -200,7 +203,7 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
               ['Expected completion', project.expected_completion], ['Notes', project.notes],
             ].map(([label, value]) => <div key={label}>
               <dt className="text-xs font-medium text-slate-500">{label}</dt>
-              <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800">{value || '—'}</dd>
+              <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800">{isLocationLabel(label)?<MapLink value={String(value||'')}/>:value || '—'}</dd>
             </div>)}
           </dl>}
         </section>
@@ -268,7 +271,7 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
             <strong className="text-slate-900">{item.role}: {item.name}</strong>
             {item.organization_name && <p className="text-slate-600">{item.organization_name}</p>}
             {(item.mobile || item.email) && <p className="text-slate-600">{[item.mobile, item.email].filter(Boolean).join(' · ')}</p>}
-            {item.address && <p className="text-xs text-slate-500">{item.address}</p>}
+            {item.address && <p className="text-xs text-slate-500"><MapLink value={item.address}/></p>}
             {item.notes && <p className="mt-1 whitespace-pre-wrap text-xs text-slate-500">{item.notes}</p>}
           </article>)}
         </div> : <p className="text-sm text-slate-500">No project contacts added.</p>}
