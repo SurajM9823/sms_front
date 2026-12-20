@@ -154,7 +154,7 @@ export function ProjectsPage(){
     value={filters}
     onChange={x=>{setPage(1);setFilters(x)}}
     catalog={catalog}
-    actions={<ProjectImportExport filters={filters} onDone={load}/>}
+    actions={<ProjectImportExport filters={filters} onDone={()=>{void load();get<Catalog>('project-catalogs').then(setCatalog).catch(()=>{});projectCustomers().then(setCustomers).catch(()=>{})}}/>}
     summary={data?(
      <>
       <span><strong className="font-semibold text-[#0F172A]">Total Projects:</strong> {data.count}</span>

@@ -125,3 +125,20 @@ it('assigns project work to multiple employees in the same branch',async()=>{
  await waitFor(()=>expect(mutate).toHaveBeenCalledWith('work',expect.objectContaining({project:1,assigned_employee:9,assigned_employees:[9,10]})));
  await waitFor(()=>expect(saved).toHaveBeenCalledOnce());
 });
+
+it('provides a wide custom form column and synchronized top report scrollbar',async()=>{
+ render(<ProjectReportsPage/>);
+ await screen.findAllByText('Kitchen');
+ const top=screen.getByRole('region',{name:'Report horizontal scroll'});
+ const viewport=top.parentElement!.children[1] as HTMLElement;
+ top.scrollLeft=320;fireEvent.scroll(top);
+ expect(viewport.scrollLeft).toBe(320);
+ viewport.scrollLeft=120;fireEvent.scroll(viewport);
+ expect(top.scrollLeft).toBe(120);
+ const customColumn=screen.getByRole('table').querySelectorAll('col')[17];
+ expect(customColumn.style.width).toBe('640px');
+ fireEvent.change(screen.getByLabelText('Search projects'),{target:{value:'Matte'}});
+ await waitFor(()=>expect(get).toHaveBeenCalledWith('projects',expect.objectContaining({search:'Matte',page:1})));
+ fireEvent.click(screen.getByRole('button',{name:'Clear'}));
+ await waitFor(()=>expect(get).toHaveBeenCalledWith('projects',expect.objectContaining({search:'',status:'',page:1})));
+});

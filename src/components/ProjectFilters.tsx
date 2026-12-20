@@ -46,6 +46,7 @@ export function ProjectFilters({
   return (
     <div className="bg-white border border-slate-200 rounded-[6px] p-4 space-y-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+        <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700"><span className="font-medium text-slate-600">Search:</span><input aria-label="Search projects" type="search" className={selectClass} value={f.search} onChange={e=>set({...f,search:e.target.value})} placeholder="Project, customer, item or form answer"/></label>
         {dropdowns.map(({ key, label, options }) => (
           <label key={key} className="inline-flex items-center gap-2 text-[12.5px] text-slate-700">
             <span className="whitespace-nowrap font-medium text-slate-600">{label}:</span>
