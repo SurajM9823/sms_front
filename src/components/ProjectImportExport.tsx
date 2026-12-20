@@ -87,7 +87,7 @@ export function ProjectImportExport({ onDone, filters = {} }: { onDone: () => vo
       </Button>
       <Drawer open={importOpen} onClose={() => !busy && setImportOpen(false)} title="Import Projects" widthClass="max-w-2xl">
         <div className="space-y-4">
-          <p className="text-xs text-slate-600">Upload CSV or Excel to create and update projects. Every row must succeed: any failure rolls back all changes, including newly created customers, employees and linked records.</p>
+          <p className="text-xs text-slate-600">Upload editable CSV/Excel or a formatted Company / Consultant / Contractor / Project Details collection sheet. Each project group is imported together. Every row must succeed: any failure rolls back all changes, including newly created customers, employees and linked records.</p>
           <div className="flex flex-wrap gap-3">
             <Button size="sm" disabled={busy} onClick={async()=>{try{await exportRecords('projects/export',{layout:'import',template:1},'xlsx')}catch(e){setMsg((e as Error).message)}}}>Download Excel template</Button>
             <a className="text-xs font-medium text-[#0e6b6e] underline" href="/project-import-template.csv" download>
