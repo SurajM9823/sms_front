@@ -100,7 +100,7 @@ export const DashboardPage:React.FC=()=>{
  ['Collections / purchasing / delivery','Partially available','Product billing and stock are available. Payment, purchasing and delivery records remain pending.'],
 
  ['Quality / response time / stage duration','Data not available','Scoring rules and complete timestamp histories required.'],
- ['Configurable role permissions','Partially available','Server-backed holidays and weekly schedules are active; configurable role permission matrix pending.'],
+ ['Scoped user permissions','Available','Users can receive explicit organization-wide or branch-specific permission grants; roles remain separate account classifications.'],
  ['Inquiry board & reassignment history','Partially available','Stage reporting exists; Kanban and assignment audit pending.'],
  ['SMS preferences / recurrence / delivery','Partially available','Scheduled messages exist; opt-outs, advanced recurrence and delivery callbacks pending.'],
  ['Escalation rules','Partially available','Overdue alerts exist; configurable SLAs and holiday rules pending.']

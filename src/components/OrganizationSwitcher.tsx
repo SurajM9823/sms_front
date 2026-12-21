@@ -3,7 +3,7 @@ import {useAuth} from '../context/AuthContext';
 import {get} from '../api/workspace';
 import {visitUrl, useRoute, navigationHref} from '../navigation';
 
-export interface OrganizationOption {id:number;name:string;group_id:number|null;group_name:string;access_role:string;branches:{id:number;name:string;status:string}[]}
+export interface OrganizationOption {id:number;name:string;group_id:number|null;group_name:string;access_role:string;can_manage_access?:boolean;is_owner?:boolean;can_manage_org_access?:boolean;manageable_access_branch_ids?:number[];manageable_access_branches?:{id:number;name:string;status:string}[];delegable_permissions_by_branch?:Record<string,string[]>;branches:{id:number;name:string;status:string}[]}
 export interface OrganizationOptions {organizations:OrganizationOption[];groups:{id:number;name:string;can_manage:boolean}[];can_create_group:boolean}
 
 export function OrganizationSwitcher() {

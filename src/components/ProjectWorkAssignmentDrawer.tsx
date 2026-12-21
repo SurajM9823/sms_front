@@ -22,7 +22,7 @@ export function ProjectWorkAssignmentDrawer({project, customer, branch, onClose,
   const employees = (workspace.data?.employees || []).filter(employee =>
     employee.branch_id === branch.id &&
     employee.status === 'Active' &&
-    (workspace.data?.permissions?.manage_employees || employee.user_id === user?.id),
+    (workspace.data?.permissions?.manage_work || employee.user_id === user?.id),
   );
   const defaultEmployee = employees.find(employee => employee.user_id === user?.id)?.id || employees[0]?.id || '';
   const [title, setTitle] = useState('');

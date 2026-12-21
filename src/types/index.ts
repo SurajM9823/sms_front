@@ -177,20 +177,22 @@ export interface SystemUser {
   email: string;
   mobile?: string;
   role: UserRole;
-  branchId: string; // 'all' for Organization Admin or specific branchId
+  branchId: string; // Direct user branch assignment; workspace scope comes from the server
   status: RecordStatus;
   employeeId?: string;
 }
 
-export interface RolePermissions {
+export interface WorkspaceCapabilities {
   viewAllBranches: boolean;
   manageBranches: boolean;
-  manageUsersAndSettings: boolean;
+  manageEmployees: boolean;
+  manageAccess: boolean;
+  manageOrganization: boolean;
+  manageSchedule: boolean;
+  manageLeave: boolean;
+  manageSms: boolean;
   sendCampaignSms: boolean;
   configureSmsAutomation: boolean;
-  deleteRecords: boolean;
-  viewAllEmployeeReports: boolean;
-  exportReports: boolean;
 }
 
 export interface CompanyProfile {
@@ -245,7 +247,6 @@ export interface AppDataState {
   automations: SmsAutomationRule[];
   smsLogs: SmsLog[];
   users: SystemUser[];
-  rolePermissions: Record<UserRole, RolePermissions>;
   company: CompanyProfile;
   smsGateway: SmsGatewayConfig;
   generalSettings: GeneralSettings;

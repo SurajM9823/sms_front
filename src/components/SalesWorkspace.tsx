@@ -153,7 +153,7 @@ export function SalesHistory({customerId, inquiryId, onCustomer}: {customerId?: 
   const branches = workspace.data?.customer_branches || workspace.data?.branches || [];
   const activeBranches=(workspace.data?.branches||[]).filter(branch=>branch.status!=='Inactive');
   const selectedImportBranch=importBranch||String(effectiveBranchId!=='all'?effectiveBranchId:activeBranches[0]?.id||'');
-  const canManage=!!workspace.data?.permissions?.manage_employees;
+  const canManage=!!workspace.data?.permissions?.manage_sales;
   const exportFilters={search:filters.search,branch:filters.branch,from:filters.from,to:filters.to,employee:filters.employee,category:filters.category,...(customerId?{customer:customerId}:{}),...(inquiryId?{inquiry:inquiryId}:{})};
   function filter(key: keyof typeof filters, value: string) {setFilters(previous => ({...previous, [key]: value}));writeSalesFilter(key,value,'bill'); setPage(1);}
   async function openSale(row:SaleRow){

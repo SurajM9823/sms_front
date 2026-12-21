@@ -17,7 +17,7 @@ type Available = {id: number; username: string; first_name: string; last_name: s
 export function EmployeesPage() {
   const {user} = useAuth(); const workspace = useWorkspace();
   const manage = workspace.data?.permissions.manage_employees === true;
-  const owner = workspace.data?.permissions.manage_branches === true;
+  const owner = workspace.data?.permissions.view_all_branches === true;
   const [tab, setTab] = useState('list');
   const {activeSubTab, navigate} = useApp();
   useEffect(() => {setTab(activeSubTab && ['list', 'birthdays', 'daily', 'field'].includes(activeSubTab) ? activeSubTab : 'list'); setPage(1);}, [activeSubTab]);
@@ -62,7 +62,7 @@ export function EmployeesPage() {
   }
   const branches = workspace.data?.branches || [];
   return <div className="space-y-4">
-    <PageHeader title="Employees" description="Employee profiles and login accounts are linked to one branch. Only organization owners can work across branches." actions={<Button onClick={()=>navigate('reports','performance')}>Performance reports</Button>} />
+    <PageHeader title="Employees" description="Employee profiles and login accounts are linked to one branch. Your access determines which branches you can manage." actions={<Button onClick={()=>navigate('reports','performance')}>Performance reports</Button>} />
     <div className="flex flex-wrap gap-2 no-print">{[['list', 'Employee directory'], ['birthdays', 'Birthdays'], ['daily', 'Daily reports'], ['field', 'Field reports']].map(([key, label]) => <Button key={key} size="sm" variant={tab === key ? 'primary' : 'secondary'} onClick={() => {navigate('employees', key); setPage(1);}}>{label}</Button>)}</div>
     <Notice error={workspace.error} />{workspace.error && <Button onClick={() => void workspace.refresh()}>Retry workspace</Button>}
     {(tab === 'daily' || tab === 'field') ? <EmployeeReports key={tab} kind={tab} /> : <>

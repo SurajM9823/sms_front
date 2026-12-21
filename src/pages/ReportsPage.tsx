@@ -24,7 +24,7 @@ const cleanFilters=()=>({from:today().slice(0,8)+'01',to:today(),branch:'all',se
 export function ReportsPage(){
  const {activeSubTab,navigate}=useApp();const workspace=useWorkspace();
  const section=sections.some(([key])=>key===activeSubTab)?activeSubTab!:'overview';
- const visibleSections=sections.filter(([key])=>key!=='sms'||workspace.data?.permissions.manage_branches);
+ const visibleSections=sections.filter(([key])=>key!=='sms'||workspace.data?.permissions.view_sms===true);
  return <div className="space-y-4">
   <div className="bg-white border border-slate-200 rounded-[6px] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
    <div>

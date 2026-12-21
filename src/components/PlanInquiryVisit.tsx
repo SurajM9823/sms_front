@@ -31,9 +31,9 @@ export function PlanInquiryVisit({inquiry, onClose, onSaved}: {inquiry: InquiryV
   const employees = (workspace.data?.employees || []).filter(employee =>
     employee.branch_id === inquiry.branch.id &&
     employee.status === 'Active' &&
-    (workspace.data?.permissions.manage_employees || employee.user_id === user?.id),
+    (workspace.data?.permissions.manage_work || employee.user_id === user?.id),
   );
-  const defaultEmployee = workspace.data?.permissions.manage_employees
+  const defaultEmployee = workspace.data?.permissions.manage_work
     ? inquiry.assigned_employees?.[0]?.id || inquiry.assigned_employee?.id || employees[0]?.id
     : employees[0]?.id;
   const [title, setTitle] = useState(`Site visit for inquiry #${inquiry.id}`);

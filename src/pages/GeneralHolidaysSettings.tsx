@@ -98,24 +98,27 @@ export const GeneralHolidaysSettings: React.FC = () => {
   const {state, pushToast, updateGeneralSettings} = useApp();
 
   const todayKey = toDateKey();
-  const canManageOrg = workspace.data?.permissions.manage_branches === true;
-  const canManageBranch = workspace.data?.permissions.manage_employees === true;
+  const canManageOrg = workspace.data?.permissions.manage_schedule_organization === true;
+  const scheduleBranchIds = (workspace.data?.permissions.manage_schedule_branch_ids as number[] | undefined) || [];
+  const canManageBranch = scheduleBranchIds.length > 0;
+  const managedBranchId = user?.branch && scheduleBranchIds.includes(user.branch.id)
+    ? String(user.branch.id)
+    : String(scheduleBranchIds[0] || '');
   const canManageAny = canManageOrg || canManageBranch;
-  const userBranchId = user?.branch ? String(user.branch.id) : '';
   const activeBranches = useMemo(
-    () => (workspace.data?.branches || []).filter(b => b.status !== 'Inactive'),
-    [workspace.data?.branches]
+    () => ((workspace.data?.permissions.manageable_schedule_branches as {id:number;name:string;status:string}[] | undefined) || workspace.data?.branches || []).filter(b => b.status !== 'Inactive'),
+    [workspace.data?.branches, workspace.data?.permissions.manageable_schedule_branches]
   );
 
   // Target scope for schedule form: 'org' or branchId string
   const [scheduleScope, setScheduleScope] = useState<string>(() =>
-    canManageOrg ? 'org' : userBranchId || 'org'
+    canManageOrg ? 'org' : managedBranchId
   );
   useEffect(() => {
-    if (!canManageOrg && userBranchId && scheduleScope === 'org') {
-      setScheduleScope(userBranchId);
+    if (!canManageOrg && managedBranchId && !scheduleBranchIds.includes(Number(scheduleScope))) {
+      setScheduleScope(managedBranchId);
     }
-  }, [canManageOrg, userBranchId, scheduleScope]);
+  }, [canManageOrg, managedBranchId, scheduleScope, scheduleBranchIds]);
 
   const [scheduleData, setScheduleData] = useState<EffectiveScheduleResponse | null>(null);
   const [scheduleLoading, setScheduleLoading] = useState(true);
@@ -154,15 +157,15 @@ export const GeneralHolidaysSettings: React.FC = () => {
   const [newHolidayDate, setNewHolidayDate] = useState(todayKey);
   const [newHolidayName, setNewHolidayName] = useState('');
   const [newHolidayScope, setNewHolidayScope] = useState<string>(() =>
-    canManageOrg ? 'org' : userBranchId || 'org'
+    canManageOrg ? 'org' : managedBranchId
   );
   useEffect(() => {
     if (canManageOrg && !newHolidayScope) {
       setNewHolidayScope('org');
-    } else if (!canManageOrg && userBranchId) {
-      setNewHolidayScope(userBranchId);
+    } else if (!canManageOrg && managedBranchId && !scheduleBranchIds.includes(Number(newHolidayScope))) {
+      setNewHolidayScope(managedBranchId);
     }
-  }, [canManageOrg, userBranchId, newHolidayScope]);
+  }, [canManageOrg, managedBranchId, newHolidayScope, scheduleBranchIds]);
   const [addingHoliday, setAddingHoliday] = useState(false);
   const [holidayError, setHolidayError] = useState('');
 
@@ -213,7 +216,7 @@ export const GeneralHolidaysSettings: React.FC = () => {
     }
     setScopeHolidays(null);
     try {
-      const targetBranch = canManageOrg ? 'org' : userBranchId;
+      const targetBranch = canManageOrg ? 'org' : managedBranchId;
       if (!targetBranch) {
         setScopeHolidays([]);
         return;
@@ -228,7 +231,7 @@ export const GeneralHolidaysSettings: React.FC = () => {
     } catch {
       setScopeHolidays(null);
     }
-  }, [workspace.loading, workspace.data, canManageAny, canManageOrg, userBranchId]);
+  }, [workspace.loading, workspace.data, canManageAny, canManageOrg, managedBranchId]);
 
   useEffect(() => {
     void loadSchedule(scheduleScope);
@@ -304,7 +307,7 @@ export const GeneralHolidaysSettings: React.FC = () => {
       });
 
       // Re-fetch from server and verify imported records before cleaning up LocalStorage
-      const targetBranch = canManageOrg ? 'org' : userBranchId;
+      const targetBranch = canManageOrg ? 'org' : managedBranchId;
       const [verifiedSchedule, verifiedHolidays] = await Promise.all([
         get<EffectiveScheduleResponse>(
           'schedules/effective',
@@ -415,8 +418,8 @@ export const GeneralHolidaysSettings: React.FC = () => {
       await mutate('holidays', {
         date: newHolidayDate,
         name: newHolidayName.trim(),
-        branch: !canManageOrg && userBranchId
-          ? Number(userBranchId)
+        branch: !canManageOrg && managedBranchId
+          ? Number(managedBranchId)
           : !newHolidayScope || newHolidayScope === 'org'
             ? null
             : Number(newHolidayScope),

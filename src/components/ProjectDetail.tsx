@@ -257,7 +257,7 @@ export function ProjectDetail({id, onClose}: {id: number; onClose: () => void}) 
       {tab === 'documents' && <section className={card}>
         <div className="border-b border-slate-100 pb-3"><h2 className="text-sm font-semibold text-slate-900">Project documents</h2><p className="text-xs text-slate-500">Upload drawings, quotations and handover files. Images and PDFs can be previewed; downloads remain available.</p></div>
         <AttachmentGallery items={project.attachments} basePath={`projects/${id}/attachments`} emptyText="No project documents uploaded yet." />
-        {workspace.data?.permissions?.manage_employees && <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+        {workspace.data?.permissions?.manage_projects && <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
           <label className="min-w-0 flex-1 text-xs font-medium text-slate-700">Add project documents
             <input ref={documentInput} aria-label="Project documents" className="mt-1 block w-full rounded border border-slate-300 bg-white p-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-blue-50 file:px-3 file:py-1 file:text-xs file:font-medium file:text-blue-800"
               type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf" disabled={busy} />

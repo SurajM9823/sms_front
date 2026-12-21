@@ -1037,37 +1037,6 @@ export function createSeedData(): AppDataState {
         employeeId: 'emp-3',
       },
     ],
-    rolePermissions: {
-      'Organization Admin': {
-        viewAllBranches: true,
-        manageBranches: true,
-        manageUsersAndSettings: true,
-        sendCampaignSms: true,
-        configureSmsAutomation: true,
-        deleteRecords: true,
-        viewAllEmployeeReports: true,
-        exportReports: true,
-      },
-      'Branch Admin': {
-        viewAllBranches: false,
-        manageBranches: false,
-        manageUsersAndSettings: false,
-        sendCampaignSms: true,
-        configureSmsAutomation: false,
-        deleteRecords: true,
-        viewAllEmployeeReports: true,
-        exportReports: true,
-      },
-      Employee: {
-        viewAllBranches: false,
-        manageBranches: false,
-        manageUsersAndSettings: false,
-        sendCampaignSms: false,
-        configureSmsAutomation: false,
-        deleteRecords: false,
-        viewAllEmployeeReports: false,
-        exportReports: false,
-      },
-    },
+
   };
 }

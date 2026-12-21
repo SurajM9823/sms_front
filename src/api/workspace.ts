@@ -1,5 +1,46 @@
 import {API_BASE, ApiError, csrfToken, activeOrganizationId} from './auth';
 export interface Option {id: number; name: string; status?: string; can_manage_users?: boolean}
+export const ORGANIZATION_ACCESS_PERMISSIONS = [
+  ['view_organization', 'View organization'],
+  ['view_reports', 'View reports'],
+  ['manage_organization', 'Manage organization'],
+  ['manage_access', 'Manage memberships and access'],
+  ['manage_branches', 'Manage branches'],
+  ['manage_employees', 'Manage employees'],
+  ['manage_work', 'Manage work'],
+  ['manage_sales', 'Manage sales'],
+  ['manage_projects', 'Manage projects'],
+  ['manage_documents', 'Manage documents'],
+  ['manage_forms', 'Manage forms'],
+  ['manage_inventory', 'Manage inventory'],
+  ['manage_leave', 'Manage leave'],
+  ['manage_schedule', 'Manage schedule'],
+  ['manage_sms', 'Manage SMS'],
+  ['manage_chat', 'Manage chat'],
+  ['view_sms', 'View SMS'],
+] as const;
+export type OrganizationAccessPermission = typeof ORGANIZATION_ACCESS_PERMISSIONS[number][0];
+export interface OrganizationPermissionGrant {
+  id: number;
+  user_id: number;
+  user__username: string;
+  branch_id: number | null;
+  permission: OrganizationAccessPermission;
+}
+export interface OrganizationMembershipRow {id: number; user_id: number; user__username: string}
+export interface BranchMembershipRow {
+  memberships__id: number;
+  memberships__user_id: number;
+  memberships__user__username: string;
+  id: number;
+  name: string;
+}
+export interface OrganizationAccessResponse {
+  organization_members: OrganizationMembershipRow[];
+  branch_members: BranchMembershipRow[];
+  permissions: OrganizationPermissionGrant[];
+}
+export interface AccessUserOption {id: number; username: string; name: string; email: string}
 export type WeekdayCode = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
 export interface UserRef {id: number; name: string; username: string}
 export interface WorkScheduleRecord {
@@ -395,7 +436,15 @@ export interface LeaveCalculationPreview {
 }
 export interface Workspace {
   organization?: {id:number;name:string};
-  permissions: {manage_branches: boolean; manage_employees: boolean; view_all_branches: boolean; read_only?: boolean};
+  permissions: {
+    [permission: string]: boolean | number[] | Option[] | Record<string, string[]> | undefined;
+    manage_branches: boolean; manage_employees: boolean; view_all_branches: boolean; read_only?: boolean;
+    is_owner: boolean; manage_access: boolean; manage_access_organization: boolean;
+    manageable_access_branch_ids: number[]; manageable_access_branches: Option[];
+    delegable_permissions_by_branch: Record<string, string[]>;
+    manage_sms_organization: boolean; manage_leave_organization: boolean;
+    manage_schedule_branch_ids: number[]; manageable_schedule_branches: Option[];
+  };
   branches: Option[]; roles: Option[]; designations: Option[];
   customer_branches?: Option[];
   employees: {id: number; name: string; user_id: number; branch_id: number; status: string}[];

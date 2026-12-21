@@ -13,7 +13,7 @@ import {visitUrl} from '../navigation';
 import {SearchSelect} from './ui/SearchSelect';
 
 export function ScheduleEvent({start,onClose,onSaved,initialProject}:{start:string;onClose:()=>void;onSaved:(day:string)=>void;initialProject?:string}){
- const {data}=useWorkspace();const {user}=useAuth();const manager=!!data?.permissions.manage_employees;
+ const {data}=useWorkspace();const {user}=useAuth();const manager=!!data?.permissions.manage_work;
  const [kind,setKind]=useState('work'),[type,setType]=useState('Site visit'),[branch,setBranch]=useState(String(user?.branch?.id||data?.branches.find(branch=>branch.status!=='Inactive')?.id||''));
  const [title,setTitle]=useState(''),[customer,setCustomer]=useState(''),[search,setSearch]=useState(''),[project,setProject]=useState(initialProject||''),[inquiry,setInquiry]=useState(''),[employee,setEmployee]=useState(''),[team,setTeam]=useState<number[]>([]),[priority,setPriority]=useState('Medium'),[location,setLocation]=useState(''),[notes,setNotes]=useState('');
  const [latitude,setLatitude]=useState(''),[longitude,setLongitude]=useState('');

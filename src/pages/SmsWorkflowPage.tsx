@@ -42,10 +42,10 @@ export function SmsWorkflowPage(){
   const {activeSubTab,navigate}=useApp();const workspace=useWorkspace();
   const tab=tabs.some(([id])=>id===activeSubTab)?activeSubTab!:'campaigns';
   const [rules,setRules]=useState<Rules|null>(null),[policy,setPolicy]=useState<Policy|null>(null),[error,setError]=useState('');
-  const owner=workspace.data?.permissions.manage_branches===true;
+  const owner=workspace.data?.permissions.manage_sms_organization===true;
   useEffect(()=>{if(!owner)return;const controller=new AbortController();Promise.all([get<Rules>('sms/rules',{},controller.signal),get<Policy>('sms/policy',{},controller.signal)]).then(([r,p])=>{if(!controller.signal.aborted){setRules(r);setPolicy(p)}}).catch(e=>{if(!controller.signal.aborted)setError(e.message)});return()=>controller.abort()},[owner]);
   return <div className="space-y-4"><PageHeader title="SMS Management" description="Saved automation rules, scheduled messages and provider submission history."/>
-    {!owner?<p className="p-4 bg-white border rounded">The organization owner manages SMS rules, templates, schedules and messages.</p>:<>
+    {!owner?<p className="p-4 bg-white border rounded">An organization-wide SMS permission is required to manage rules, templates, schedules and messages.</p>:<>
     <div className="flex flex-wrap gap-2">{tabs.map(([id,label])=><Button key={id} variant={tab===id?'primary':'secondary'} onClick={()=>navigate('sms',id)}>{label}</Button>)}</div><Notice error={error}/>
     {tab==='gateway'&&<SmsSettings/>}
     {tab==='campaigns'&&<><QueuePanel/><ComposeMessage onSaved={campaign=>campaign?visitUrl(`/sms/history?campaign=${campaign}`):navigate('sms','history')}/></>}
@@ -120,5 +120,5 @@ export function MessageHistory({rules=[]}:{rules?:Rule[]}){
 
 export function SmsHistoryReport(){
   const workspace=useWorkspace();
-  return workspace.data?.permissions.manage_branches?<MessageHistory/>:<p>The organization owner can view SMS history.</p>;
+  return workspace.data?.permissions.manage_sms_organization?<MessageHistory/>:<p>You do not have permission to view SMS history.</p>;
 }

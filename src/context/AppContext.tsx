@@ -14,7 +14,7 @@ import {
   HolidayEntry,
   InquiryStatus,
   NavSection,
-  RolePermissions,
+  WorkspaceCapabilities,
   SaleRecord,
   SmsAutomationRule,
   SmsGatewayConfig,
@@ -67,8 +67,8 @@ interface AppContextValue {
   navigate: (section: NavSection, subTab?: string, customerId?: string | null) => void;
   setSelectedCustomerId: (id: string | null) => void;
   currentUser: SystemUser;
-  currentPermissions: RolePermissions;
-  effectiveBranchId: string; // 'all' if Organization Admin & selected, else assigned branch
+  currentPermissions: WorkspaceCapabilities;
+  effectiveBranchId: string; // 'all' or a branch within the active workspace scope
   getBranchName: (branchId: string) => string;
   getHolidayStatus: (dateKey?: string) => { isHoliday: boolean; reason?: string };
   toasts: ToastItem[];
@@ -130,7 +130,6 @@ interface AppContextValue {
   addUser: (data: Omit<SystemUser, 'id'>) => SystemUser;
   updateUser: (id: string, data: Partial<SystemUser>) => void;
   toggleUserStatus: (id: string) => void;
-  updateRolePermission: (role: UserRole, perm: keyof RolePermissions, value: boolean) => void;
   updateGeneralSettings: (data: Partial<GeneralSettings>) => void;
   addCustomHoliday: (date: string, name: string) => void;
   removeCustomHoliday: (id: string) => void;
@@ -171,7 +170,6 @@ function loadInitialState(user: AuthUser): AppDataState {
         parsed &&
         Array.isArray(parsed.branches) &&
         Array.isArray(parsed.customers) &&
-        parsed.rolePermissions?.['Organization Admin'] &&
         parsed.generalSettings &&
         Array.isArray(parsed.generalSettings.customHolidays)
       ) {
@@ -228,28 +226,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     email: user!.email, role: (user!.role?.name || user!.user_type) as UserRole,
     branchId: user!.branch ? String(user!.branch.id) : 'all', status: 'Active',
   }), [user]);
-  // Temporary product policy: every authenticated role can open every page.
-  // Branch scope still follows the server-assigned branch.
-  const currentPermissions = useMemo<RolePermissions>(() => ({
-    viewAllBranches: workspace.data?.permissions?.view_all_branches === true, manageBranches: workspace.data?.permissions?.manage_branches === true, manageUsersAndSettings: workspace.data?.permissions?.manage_employees === true,
-    sendCampaignSms: !user?.read_only, configureSmsAutomation: !user?.read_only, deleteRecords: !user?.read_only,
-    viewAllEmployeeReports: true, exportReports: true,
+  // Navigation is not the access boundary; backend permission checks remain authoritative.
+  const currentPermissions = useMemo<WorkspaceCapabilities>(() => ({
+    viewAllBranches: workspace.data?.permissions?.view_all_branches === true,
+    manageBranches: workspace.data?.permissions?.manage_branches === true,
+    manageEmployees: workspace.data?.permissions?.manage_employees === true,
+    manageAccess: workspace.data?.permissions?.manage_access === true,
+    manageOrganization: workspace.data?.permissions?.manage_organization === true,
+    manageSchedule: workspace.data?.permissions?.manage_schedule === true,
+    manageLeave: workspace.data?.permissions?.manage_leave_organization === true,
+    manageSms: workspace.data?.permissions?.manage_sms_organization === true,
+    sendCampaignSms: workspace.data?.permissions?.manage_sms_organization === true,
+    configureSmsAutomation: workspace.data?.permissions?.manage_sms_organization === true,
   }), [workspace.data, user?.read_only]);
 
-  // Only Organization Admin (viewAllBranches) can view all branches; others strictly isolated to assigned branch
+  // The server limits workspace branches to the user's current organization access scope.
   const effectiveBranchId = useMemo(() => {
-    if (!currentPermissions.viewAllBranches || currentUser.branchId !== 'all') {
-      return currentUser.branchId === 'all'
-        ? state.branches[0]?.id ?? 'br-ktm'
-        : currentUser.branchId;
+    if (!currentPermissions.viewAllBranches) {
+      const accessibleIds = workspace.data?.branches.map((branch) => String(branch.id)) || [];
+      if (accessibleIds.includes(currentUser.branchId)) return currentUser.branchId;
+      return accessibleIds[0] || state.branches[0]?.id || 'br-ktm';
     }
     return selectedBranchFilter;
-  }, [currentPermissions.viewAllBranches, currentUser.branchId, selectedBranchFilter, state.branches]);
+  }, [currentPermissions.viewAllBranches, currentUser.branchId, selectedBranchFilter, state.branches, workspace.data?.branches]);
 
   useEffect(() => {
-    if (!currentPermissions.viewAllBranches || currentUser.branchId !== 'all') {
-      const lockedBranch =
-        currentUser.branchId === 'all' ? state.branches[0]?.id ?? 'br-ktm' : currentUser.branchId;
+    if (!currentPermissions.viewAllBranches) {
+      const accessibleIds = workspace.data?.branches.map((branch) => String(branch.id)) || [];
+      const lockedBranch = accessibleIds.includes(currentUser.branchId)
+        ? currentUser.branchId
+        : accessibleIds[0] || state.branches[0]?.id || 'br-ktm';
       if (selectedBranchFilter !== lockedBranch) {
         setSelectedBranchFilter(lockedBranch);
       }
@@ -257,7 +263,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const exists = state.branches.some((b) => b.id === selectedBranchFilter);
       if (!exists) setSelectedBranchFilter('all');
     }
-  }, [currentPermissions.viewAllBranches, currentUser.branchId, state.branches, selectedBranchFilter]);
+  }, [currentPermissions.viewAllBranches, currentUser.branchId, state.branches, selectedBranchFilter, workspace.data?.branches]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -1254,22 +1260,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [state.activeUserId, pushToast]
   );
 
-  const updateRolePermission = useCallback(
-    (role: UserRole, perm: keyof RolePermissions, value: boolean) => {
-      setState((prev) => ({
-        ...prev,
-        rolePermissions: {
-          ...prev.rolePermissions,
-          [role]: {
-            ...prev.rolePermissions[role],
-            [perm]: value,
-          },
-        },
-      }));
-      pushToast(`Updated ${role} permissions`, 'info');
-    },
-    [pushToast]
-  );
+
 
   const updateGeneralSettings = useCallback(
     (data: Partial<GeneralSettings>) => {
@@ -1385,7 +1376,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addUser,
     updateUser,
     toggleUserStatus,
-    updateRolePermission,
     updateGeneralSettings,
     addCustomHoliday,
     removeCustomHoliday,
